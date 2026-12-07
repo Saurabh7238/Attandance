@@ -817,6 +817,33 @@ a:focus-visible {
 }
 
 @media (max-width: 650px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .shell,
+  .main,
+  .topbar,
+  .content {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .content {
+    max-width: 100%;
+    margin-inline: 0;
+  }
+
+  .card,
+  .section-grid,
+  .section-grid > *,
+  .table-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .topbar {
     height: 62px;
     padding-left: 70px;
