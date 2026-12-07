@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { signOut } from 'next-auth/react';
 import { notify } from '@/lib/toast';
+import { PasswordInput } from './password-input';
 
 export function AdminAccountForm() {
   const [email, setEmail] = useState('');
@@ -88,10 +89,10 @@ export function AdminAccountForm() {
               <input className="input" type="email" value={newEmail} onChange={event => setNewEmail(event.target.value)} />
             </label>
             <label className="metric-label">Current password
-              <input className="input" type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required />
+              <PasswordInput autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required />
             </label>
             <label className="metric-label">New password (optional, 14+ characters)
-              <input className="input" type="password" autoComplete="new-password" minLength={14} value={newPassword} onChange={event => setNewPassword(event.target.value)} />
+              <PasswordInput autoComplete="new-password" minLength={14} value={newPassword} onChange={event => setNewPassword(event.target.value)} />
             </label>
             <button className="button" disabled={busy}>{busy ? 'Saving…' : 'Update admin login'}</button>
           </>}

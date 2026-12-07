@@ -2,6 +2,7 @@
 import {FormEvent,useState} from 'react';
 import {signIn} from 'next-auth/react';
 import { notify } from '@/lib/toast';
+import { PasswordInput } from '../password-input';
 
 export function SignInForm(){
  const[destination,setDestination]=useState(''),[busy,setBusy]=useState(false),[opening,setOpening]=useState(false);
@@ -18,5 +19,5 @@ export function SignInForm(){
   }catch(err){notify(err instanceof Error?err.message:'Unable to sign in.','error');setBusy(false)}
  }
  if(destination)return <section style={{display:'grid',gap:14}}><button type="button" className="button" disabled={opening} onClick={()=>{setOpening(true);window.location.assign(destination)}}>{opening?'Opening your workspace...':'Continue to your workspace'}</button></section>;
- return <form onSubmit={submit} style={{display:'grid',gap:14}}><label className="metric-label">Email or employee ID<input className="input" name="login" required style={{width:'100%',display:'block',marginTop:7}}/></label><label className="metric-label">Password<input className="input" name="password" type="password" required style={{width:'100%',display:'block',marginTop:7}}/></label><button disabled={busy} className="button" style={{marginTop:7}}>{busy?'Signing in...':'Sign in'}</button></form>
+ return <form onSubmit={submit} style={{display:'grid',gap:14}}><label className="metric-label">Email or employee ID<input className="input" name="login" required style={{width:'100%',display:'block',marginTop:7}}/></label><label className="metric-label">Password<PasswordInput name="password" autoComplete="current-password" required style={{width:'100%',display:'block',marginTop:7}}/></label><button disabled={busy} className="button" style={{marginTop:7}}>{busy?'Signing in...':'Sign in'}</button></form>
 }

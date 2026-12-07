@@ -34,8 +34,9 @@ const employeeItems: MenuItem[] = [
   { label: 'Dashboard', href: '/my-attendance#overview', icon: LayoutDashboard },
   { label: 'My Attendance', href: '/my-attendance#attendance-calendar', icon: CalendarDays },
   { label: 'Leave', href: '/my-attendance?section=leave#leave-request', icon: ClipboardCheck },
-  { label: 'Profile', href: '/my-profile', icon: UserRound },
   { label: 'My overtime', href: '/my-overtime', icon: Clock3 },
+  { label: 'My reports', href: '/my-reports', icon: FileText },
+  { label: 'Profile', href: '/my-profile', icon: UserRound },
 ];
 
 const adminPaths = ['/dashboard', '/attendance', '/employees', '/reports', '/settings', '/payroll', '/corrections', '/audit', '/backups'];
