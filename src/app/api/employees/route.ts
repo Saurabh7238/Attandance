@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Employee, AuditLog, Counter, CorrectionRequest } from '@/lib/models';
+import { Employee, Attendance, Payroll, SalaryTransaction, AuditLog, Counter, CorrectionRequest } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
 
@@ -12,11 +13,13 @@ const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.strin
 export async function GET(req:Request) {
   const session = await auth(); if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   await connectDB();
-  const activeOnly=new URL(req.url).searchParams.get('active')==='1';
+  const search = new URL(req.url).searchParams;
+  const activeOnly = search.get('active') === '1';
+  const deletedOnly = search.get('deleted') === '1';
   const companyId = selectedCompanyId(req);
-  const siteName = new URL(req.url).searchParams.get('siteName');
+  const siteName = search.get('siteName');
   const employees = await Employee.find({
-    deletedAt: null,
+    ...(deletedOnly ? { deletedAt: { $ne: null } } : { deletedAt: null }),
     ...(activeOnly ? { status: 'Active', companyId } : { $or: [{ companyId }, { companyId: null }] }),
     ...(siteName ? { siteName } : {}),
   }).select('-passwordHash').sort({ sequence: 1 }).lean();
@@ -52,4 +55,80 @@ export async function PATCH(req:Request){
   const {dailySalaryPaise,otRatePaise,effectiveFrom,...other}=changes;Object.assign(employee,other);if(other.email==='')employee.email=undefined as any;await employee.save();if(previous.companyId!==employee.companyId&&employee.companyId)await CorrectionRequest.updateMany({employee:employee._id},{$set:{companyId:employee.companyId}});
   await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated:changes}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
 }
-export async function DELETE(req:Request){const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});const body=z.object({employeeId:z.string().min(1)}).safeParse(await req.json());if(!body.success)return NextResponse.json({error:'employeeId required'},{status:400});await connectDB();const e=await Employee.findOneAndUpdate({employeeId:body.data.employeeId,deletedAt:null},{$set:{status:'Inactive',deletedAt:new Date()}},{new:true}).select('employeeId companyId');if(!e)return NextResponse.json({error:'Employee not found'},{status:404});await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.soft-delete',entity:'Employee',entityId:String(e._id),companyId:e.companyId});return NextResponse.json({deleted:true});}
+export async function DELETE(req: Request) {
+  const session = await auth();
+  if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = z.object({ employeeId: z.string().min(1) }).safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: 'employeeId required' }, { status: 400 });
+
+  await connectDB();
+  const companyId = selectedCompanyId(req);
+  const dbSession = await mongoose.startSession();
+  let employeeFound = false;
+  let deletedCounts = { attendance: 0, payroll: 0, transactions: 0, correctionRequests: 0 };
+
+  try {
+    await dbSession.withTransaction(async () => {
+      const employee = await Employee.findOne({
+        employeeId: parsed.data.employeeId,
+        $or: [{ companyId }, { companyId: null }, { companyId: { $exists: false } }],
+      }).select('employeeId').session(dbSession);
+      if (!employee) return;
+      employeeFound = true;
+
+      const [attendanceRows, payrollRows, transactionRows, correctionRows] = await Promise.all([
+        Attendance.find({ employee: employee._id }).select('_id').session(dbSession).lean(),
+        Payroll.find({ employee: employee._id }).select('_id').session(dbSession).lean(),
+        SalaryTransaction.find({ employee: employee._id }).select('_id').session(dbSession).lean(),
+        CorrectionRequest.find({ employee: employee._id }).select('_id').session(dbSession).lean(),
+      ]);
+      const relatedAuditIds = [
+        String(employee._id),
+        ...attendanceRows.map(row => String(row._id)),
+        ...payrollRows.map(row => String(row._id)),
+        ...transactionRows.map(row => String(row._id)),
+        ...correctionRows.map(row => String(row._id)),
+      ];
+
+      await AuditLog.updateMany(
+        { 'changes.rows.employeeId': employee.employeeId },
+        { $pull: { 'changes.rows': { employeeId: employee.employeeId } } },
+        { session: dbSession },
+      );
+      await AuditLog.deleteMany({
+        $or: [
+          { entityId: { $in: relatedAuditIds } },
+          { actor: employee.employeeId },
+        ],
+      }, { session: dbSession });
+      await AuditLog.deleteMany({
+        action: 'attendance.bulk-save',
+        'changes.rows': { $size: 0 },
+      }, { session: dbSession });
+
+      const [attendanceResult, payrollResult, transactionResult, correctionResult] = await Promise.all([
+        Attendance.deleteMany({ employee: employee._id }, { session: dbSession }),
+        Payroll.deleteMany({ employee: employee._id }, { session: dbSession }),
+        SalaryTransaction.deleteMany({ employee: employee._id }, { session: dbSession }),
+        CorrectionRequest.deleteMany({ employee: employee._id }, { session: dbSession }),
+      ]);
+      await Employee.deleteOne({ _id: employee._id }, { session: dbSession });
+      deletedCounts = {
+        attendance: attendanceResult.deletedCount,
+        payroll: payrollResult.deletedCount,
+        transactions: transactionResult.deletedCount,
+        correctionRequests: correctionResult.deletedCount,
+      };
+    });
+  } catch (error) {
+    console.error('Permanent employee deletion failed', error);
+    return NextResponse.json({
+      error: 'Employee data was not permanently deleted. Check database transaction support and try again.',
+    }, { status: 500 });
+  } finally {
+    await dbSession.endSession();
+  }
+
+  if (!employeeFound) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
+  return NextResponse.json({ deleted: true, deletedCounts });
+}
