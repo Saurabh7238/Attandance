@@ -17,6 +17,7 @@ const schema = z.object({
   paidLeave: z.boolean(),
   paidHoliday: z.boolean(),
   paidWeeklyOff: z.boolean(),
+  showEmployeePayRates: z.boolean().default(false),
 });
 
 function defaultSettings(companyId: ReturnType<typeof selectedCompanyId>) {
@@ -32,6 +33,7 @@ function defaultSettings(companyId: ReturnType<typeof selectedCompanyId>) {
     paidLeave: false,
     paidHoliday: false,
     paidWeeklyOff: false,
+    showEmployeePayRates: false,
   };
 }
 
@@ -45,7 +47,7 @@ export async function GET(req: Request) {
   if (!doc && companyId === 'green-flow-engineers') {
     doc = await Setting.findOne({ key: 'application' }).lean() as any;
   }
-  return NextResponse.json(doc?.value || defaultSettings(companyId));
+  return NextResponse.json({ ...defaultSettings(companyId), ...(doc?.value || {}) });
 }
 
 export async function PATCH(req: Request) {
