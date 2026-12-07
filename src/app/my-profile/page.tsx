@@ -1,23 +1,30 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
+import { notify } from '@/lib/toast';
 
 type Profile = { employeeId: string; name: string; mobile: string; email?: string; designation?: string; joiningDate: string; dailySalaryPaise: number; otRatePaise: number };
 const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 
 export default function MyProfile() {
-  const [profile, setProfile] = useState<Profile | null>(null), [current, setCurrent] = useState(''), [next, setNext] = useState(''), [message, setMessage] = useState('');
+  const [profile, setProfile] = useState<Profile | null>(null), [current, setCurrent] = useState(''), [next, setNext] = useState('');
   useEffect(() => { fetch('/api/profile').then(r => r.ok ? r.json() : null).then(setProfile); }, []);
   async function change(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const r = await fetch('/api/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword: current, newPassword: next }) });
-    setMessage(r.ok ? 'Password updated.' : (await r.json()).error);
-    if (r.ok) { setCurrent(''); setNext(''); }
+    try {
+      const r = await fetch('/api/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword: current, newPassword: next }) });
+      if (!r.ok) { notify((await r.json()).error || 'Password could not be updated.', 'error'); return; }
+      notify('Password updated.');
+      setCurrent('');
+      setNext('');
+    } catch {
+      notify('Could not reach the server. Your password was not changed.', 'error');
+    }
   }
   return <main className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">R</span> Rosterly</div><nav className="nav"><Link href="/my-attendance">My attendance</Link><Link href="/my-overtime">My overtime</Link><Link href="/my-reports">My reports</Link><Link className="active" href="/my-profile">My profile</Link></nav></aside><section className="main"><header className="topbar"><span className="eyebrow">MY WORKSPACE / PROFILE</span><Link href="/my-attendance" className="button secondary">My attendance</Link></header><div className="content" style={{ maxWidth: 1050 }}>
     <span className="eyebrow">ACCOUNT DETAILS</span><h1 className="title">My profile</h1><p className="eyebrow">Your personal and current pay information.</p>
     {profile ? <><section className="card profile-card"><div className="profile-intro"><span className="profile-avatar">{profile.name?.slice(0, 1).toUpperCase()}</span><div><h2>{profile.name}</h2><span className="badge blue">{profile.designation || 'Employee'} · {profile.employeeId}</span></div></div><div className="profile-details"><div><span>Mobile</span><b>{profile.mobile}</b></div><div><span>Email</span><b>{profile.email || '—'}</b></div><div><span>Joined</span><b>{new Date(profile.joiningDate).toLocaleDateString()}</b></div></div></section>
       <section className="grid profile-pay"><article className="card pay-daily"><span className="metric-label">Current daily salary</span><strong>{money(profile.dailySalaryPaise)}</strong><span className="metric-note">Current approved rate</span></article><article className="card pay-ot"><span className="metric-label">Overtime rate</span><strong>{money(profile.otRatePaise)} <small>/ hour</small></strong><span className="metric-note">Applied to recorded overtime</span></article></section></> : <section className="card">Loading your profile…</section>}
-    <form onSubmit={change} className="card password-card"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2 className="section-title">Change password</h2></div><input className="input" type="password" placeholder="Current password" value={current} onChange={e => setCurrent(e.target.value)} required /><input className="input" type="password" placeholder="New password (12+ characters)" minLength={12} value={next} onChange={e => setNext(e.target.value)} required /><div className="password-actions"><button className="button">Update password</button>{message && <span className="notice">{message}</span>}</div></form>
+    <form onSubmit={change} className="card password-card"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2 className="section-title">Change password</h2></div><input className="input" type="password" placeholder="Current password" value={current} onChange={e => setCurrent(e.target.value)} required /><input className="input" type="password" placeholder="New password (12+ characters)" minLength={12} value={next} onChange={e => setNext(e.target.value)} required /><div className="password-actions"><button className="button">Update password</button></div></form>
   </div></section></main>;
 }
