@@ -1,14 +1,211 @@
 'use client';
-import Link from 'next/link';import{useEffect,useMemo,useState,type FormEvent}from'react';import{LogoutButton}from'../logout-button';
+
+import Link from 'next/link';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
-type RecordRow={date:string;status:string;workplaceHours:number;otHours:number;remarks:string};
-const monthNow=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
-export default function MyAttendance(){
- const[month,setMonth]=useState(monthNow()),[rows,setRows]=useState<RecordRow[]>([]),[profile,setProfile]=useState<any>(null),[requests,setRequests]=useState<any[]>([]),[form,setForm]=useState(false),[request,setRequest]=useState<any>({date:'',requestedStatus:'Present',reason:''});
- useEffect(()=>{fetch(`/api/attendance?month=${month}`).then(r=>r.ok?r.json():[]).then(setRows);fetch('/api/profile').then(r=>r.ok?r.json():null).then(setProfile);fetch('/api/corrections').then(r=>r.ok?r.json():[]).then(setRequests)},[month]);
- const days=useMemo(()=>{const[y,m]=month.split('-').map(Number),n=new Date(y,m,0).getDate();return Array.from({length:n},(_,i)=>{const date=new Date(Date.UTC(y,m-1,i+1)).toISOString().slice(0,10),status=rows.find(r=>r.date.slice(0,10)===date)?.status||'Not Marked';return{day:i+1,date,status}})},[month,rows]);
- const counts=rows.reduce((a,r)=>{a[r.status]=(a[r.status]||0)+1;return a},{Present:0,Absent:0,'Half Day':0,Leave:0,'Weekly Off':0,Holiday:0} as Record<string,number>),ot=rows.reduce((a,r)=>a+(r.otHours||0),0),today=rows.find(r=>r.date.slice(0,10)===new Date().toISOString().slice(0,10));
- const cls=(s:string)=>s==='Present'?'present':s==='Absent'?'absent':s==='Half Day'?'half':s==='Weekly Off'?'off':s==='Leave'?'leave':s==='Holiday'?'holiday':'';
- async function send(e:FormEvent){e.preventDefault();try{const r=await fetch('/api/corrections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});const d=await r.json();if(!r.ok){notify(d.error||'Your correction request could not be sent.','error');return}notify('Correction request sent to your administrator.');setForm(false);setRequest({date:'',requestedStatus:'Present',reason:''});fetch('/api/corrections').then(x=>x.ok?x.json():[]).then(setRequests)}catch{notify('Could not reach the server. Your request was not sent.','error')}}
- return <main className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">R</span> Rosterly</div><nav className="nav"><Link className="active" href="/my-attendance">My attendance</Link><Link href="/my-overtime">My overtime</Link><Link href="/my-reports">My reports</Link><Link href="/my-profile">My profile</Link></nav></aside><section className="main"><header className="topbar"><span className="eyebrow">MY WORKSPACE</span><LogoutButton/></header><div className="content"><div className="eyebrow">{profile?.employeeId||'EMPLOYEE'}</div><h1 className="title">Welcome, {profile?.name||'there'}</h1><p className="eyebrow">Your attendance and hours only.</p><div className="toolbar"><label className="metric-label">Month <input className="input" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="button secondary" onClick={()=>setForm(!form)}>Request correction</button></div><div className="grid cards">{[['Today',today?.status||'Not Marked'],['Present days',counts.Present],['Absent days',counts.Absent],['Half days',counts['Half Day']],['Leave / Weekly off',`${counts.Leave} / ${counts['Weekly Off']}`],['Monthly overtime',`${ot.toFixed(2)} h`]].map(([label,value])=><article className="card" key={String(label)}><div className="metric-label">{label}</div><div className="metric" style={{fontSize:22}}>{value}</div></article>)}</div>{form&&<form className="card toolbar" onSubmit={send}><input className="input" type="date" value={request.date} onChange={e=>setRequest({...request,date:e.target.value})} required/><select className="input" value={request.requestedStatus} onChange={e=>setRequest({...request,requestedStatus:e.target.value})}>{['Present','Absent','Half Day','Leave','Weekly Off','Holiday'].map(s=><option key={s}>{s}</option>)}</select><input className="input" placeholder="Reason" value={request.reason} onChange={e=>setRequest({...request,reason:e.target.value})} required minLength={5}/><button className="button">Submit request</button></form>}<section className="card"><h2 className="section-title">Attendance calendar</h2><div className="calendar">{days.map(d=><div key={d.day} title={`${d.date}: ${d.status}`} className={`day ${cls(d.status)}`}>{d.day}<span style={{fontSize:9}}>{d.status==='Not Marked'?'':d.status==='Weekly Off'?'Off':d.status==='Present'?'P':d.status==='Absent'?'A':d.status==='Half Day'?'½':d.status==='Leave'?'L':'H'}</span></div>)}</div><div className="toolbar"><span className="badge green">Present</span><span className="badge" style={{background:'#ffebeb',color:'#c34040'}}>Absent</span><span className="badge amber">Half day</span><span className="badge blue">Weekly off</span><span className="badge">Not marked</span></div></section><section className="card" style={{marginTop:18}}><h2 className="section-title">Recent attendance</h2>{rows.slice(-7).reverse().map(r=><div className="row" key={r.date}><span>{new Date(r.date).toLocaleDateString()} · {r.status}</span><span>{r.workplaceHours} h at work · {r.otHours} h OT</span></div>)}{!rows.length&&<p className="eyebrow">No saved records for this month.</p>}</section><section className="card" style={{marginTop:18}}><h2 className="section-title">Correction requests</h2>{requests.slice(0,5).map(r=><div className="row" key={r._id}><span>{new Date(r.date).toLocaleDateString()} · {r.currentStatus} → {r.requestedStatus}</span><span className="badge">{r.status}</span></div>)}{!requests.length&&<p className="eyebrow">No correction requests.</p>}</section></div></section></main>
+
+type RecordRow = { date: string; status: string; workplaceHours: number; otHours: number; remarks: string };
+type Profile = { employeeId?: string; name?: string } | null;
+type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
+type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; status: string };
+type RequestDraft = { date: string; requestedStatus: RequestStatus; reason: string };
+
+const monthNow = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const statusOptions: RequestStatus[] = ['Present', 'Absent', 'Half Day', 'Leave', 'Weekly Off', 'Holiday'];
+
+export default function MyAttendance() {
+  const [month, setMonth] = useState(monthNow());
+  const [rows, setRows] = useState<RecordRow[]>([]);
+  const [profile, setProfile] = useState<Profile>(null);
+  const [requests, setRequests] = useState<CorrectionRequest[]>([]);
+  const [form, setForm] = useState(false);
+  const [request, setRequest] = useState<RequestDraft>({ date: '', requestedStatus: 'Present', reason: '' });
+
+  useEffect(() => {
+    fetch(`/api/attendance?month=${month}`).then(response => response.ok ? response.json() : []).then(setRows);
+    fetch('/api/profile').then(response => response.ok ? response.json() : null).then(setProfile);
+    fetch('/api/corrections').then(response => response.ok ? response.json() : []).then(setRequests);
+  }, [month]);
+
+  useEffect(() => {
+    const openLeaveRequest = () => {
+      setRequest(current => ({ ...current, requestedStatus: 'Leave' }));
+      setForm(true);
+    };
+    if (new URLSearchParams(window.location.search).get('section') === 'leave') openLeaveRequest();
+    window.addEventListener('rosterly:open-leave-request', openLeaveRequest);
+    return () => window.removeEventListener('rosterly:open-leave-request', openLeaveRequest);
+  }, []);
+
+  useEffect(() => {
+    if (form && new URLSearchParams(window.location.search).get('section') === 'leave') {
+      document.getElementById('leave-request')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [form]);
+
+  const days = useMemo(() => {
+    const [year, selectedMonth] = month.split('-').map(Number);
+    const daysInMonth = new Date(year, selectedMonth, 0).getDate();
+    return Array.from({ length: daysInMonth }, (_, index) => {
+      const date = new Date(Date.UTC(year, selectedMonth - 1, index + 1)).toISOString().slice(0, 10);
+      const status = rows.find(row => row.date.slice(0, 10) === date)?.status || 'Not Marked';
+      return { day: index + 1, date, status };
+    });
+  }, [month, rows]);
+
+  const counts = rows.reduce((totals, row) => {
+    totals[row.status] = (totals[row.status] || 0) + 1;
+    return totals;
+  }, { Present: 0, Absent: 0, 'Half Day': 0, Leave: 0, 'Weekly Off': 0, Holiday: 0 } as Record<string, number>);
+  const overtimeHours = rows.reduce((total, row) => total + (row.otHours || 0), 0);
+  const today = rows.find(row => row.date.slice(0, 10) === new Date().toISOString().slice(0, 10));
+
+  function statusClass(status: string) {
+    if (status === 'Present') return 'present';
+    if (status === 'Absent') return 'absent';
+    if (status === 'Half Day') return 'half';
+    if (status === 'Weekly Off') return 'off';
+    if (status === 'Leave') return 'leave';
+    if (status === 'Holiday') return 'holiday';
+    return '';
+  }
+
+  async function sendRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const response = await fetch('/api/corrections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      if (!response.ok) {
+        notify('We could not send your request. Check the details and try again.', 'error');
+        return;
+      }
+      notify(request.requestedStatus === 'Leave' ? 'Your leave request has been sent.' : 'Your attendance request has been sent.');
+      setForm(false);
+      setRequest({ date: '', requestedStatus: 'Present', reason: '' });
+      fetch('/api/corrections').then(result => result.ok ? result.json() : []).then(setRequests);
+    } catch {
+      notify('We could not connect. Your request was not sent.', 'error');
+    }
+  }
+
+  function openRequest(status: RequestStatus = 'Present') {
+    setRequest(current => ({ ...current, requestedStatus: status }));
+    setForm(true);
+  }
+
+  return (
+    <main className="shell">
+      <aside className="sidebar">
+        <div className="brand"><span className="brand-mark">R</span> Rosterly</div>
+        <nav className="nav" aria-label="Employee navigation">
+          <Link className="active" href="/my-attendance">My attendance</Link>
+          <Link href="/my-overtime">My overtime</Link>
+          <Link href="/my-reports">My reports</Link>
+          <Link href="/my-profile">My profile</Link>
+        </nav>
+      </aside>
+      <section className="main">
+        <header className="topbar"><span className="eyebrow">MY WORKSPACE</span><LogoutButton /></header>
+        <div className="content">
+          <div id="overview" className="eyebrow">{profile?.employeeId || 'EMPLOYEE'}</div>
+          <h1 className="title">Welcome, {profile?.name || 'there'}</h1>
+          <p className="eyebrow">Your attendance and hours only.</p>
+          <div className="toolbar">
+            <label className="metric-label">Month
+              <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
+            </label>
+            <button type="button" className="button" onClick={() => openRequest()}>Request leave or attendance change</button>
+          </div>
+
+          <div className="grid cards">
+            {[
+              ['Today', today?.status || 'Not Marked'],
+              ['Present days', counts.Present],
+              ['Absent days', counts.Absent],
+              ['Half days', counts['Half Day']],
+              ['Leave / weekly off', `${counts.Leave} / ${counts['Weekly Off']}`],
+              ['Monthly overtime', `${overtimeHours.toFixed(2)} h`],
+            ].map(([label, value]) => (
+              <article className="card" key={String(label)}>
+                <div className="metric-label">{label}</div>
+                <div className="metric" style={{ fontSize: 22 }}>{value}</div>
+              </article>
+            ))}
+          </div>
+
+          {form && (
+            <form id="leave-request" className="card request-form" onSubmit={sendRequest}>
+              <h2 className="section-title">{request.requestedStatus === 'Leave' ? 'Request leave' : 'Request an attendance change'}</h2>
+              <label className="metric-label">Date
+                <input className="input" type="date" value={request.date} onChange={event => setRequest({ ...request, date: event.target.value })} required />
+              </label>
+              <label className="metric-label">What should the day be marked as?
+                <select className="input" value={request.requestedStatus} onChange={event => {
+                  const selectedStatus = statusOptions.find(status => status === event.target.value);
+                  if (selectedStatus) setRequest({ ...request, requestedStatus: selectedStatus });
+                }}>
+                  {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+              <label className="metric-label">Reason
+                <input className="input" placeholder="Tell us why" value={request.reason} onChange={event => setRequest({ ...request, reason: event.target.value })} required minLength={5} />
+              </label>
+              <button className="button">{request.requestedStatus === 'Leave' ? 'Send leave request' : 'Send request'}</button>
+            </form>
+          )}
+
+          <section id="attendance-calendar" className="card">
+            <h2 className="section-title">Attendance calendar</h2>
+            <div className="calendar" aria-label={`Attendance for ${month}`}>
+              {days.map(day => (
+                <div key={day.day} title={`${day.date}: ${day.status}`} className={`day ${statusClass(day.status)}`}>
+                  {day.day}
+                  <span style={{ fontSize: 12 }}>
+                    {day.status === 'Not Marked' ? '' : day.status === 'Weekly Off' ? 'Off' : day.status === 'Present' ? 'P' : day.status === 'Absent' ? 'A' : day.status === 'Half Day' ? '½' : day.status === 'Leave' ? 'L' : 'H'}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="toolbar">
+              <span className="badge green">Present</span>
+              <span className="badge" style={{ background: '#ffebeb', color: '#c34040' }}>Absent</span>
+              <span className="badge amber">Half day</span>
+              <span className="badge blue">Weekly off</span>
+              <span className="badge">Not marked</span>
+            </div>
+          </section>
+
+          <section className="card" style={{ marginTop: 18 }}>
+            <h2 className="section-title">Recent attendance</h2>
+            {rows.slice(-7).reverse().map(row => (
+              <div className="row" key={row.date}>
+                <span>{new Date(row.date).toLocaleDateString()} · {row.status}</span>
+                <span>{row.workplaceHours} h at work · {row.otHours} h overtime</span>
+              </div>
+            ))}
+            {!rows.length && <p className="eyebrow">No saved records for this month.</p>}
+          </section>
+
+          <section className="card" style={{ marginTop: 18 }}>
+            <h2 className="section-title">My requests</h2>
+            {requests.slice(0, 5).map(item => (
+              <div className="row" key={item._id}>
+                <span>{new Date(item.date).toLocaleDateString()} · {item.currentStatus} → {item.requestedStatus}</span>
+                <span className="badge">{item.status}</span>
+              </div>
+            ))}
+            {!requests.length && <p className="eyebrow">You have no requests yet.</p>}
+          </section>
+        </div>
+      </section>
+    </main>
+  );
 }

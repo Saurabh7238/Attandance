@@ -1,2 +1,10 @@
-import Link from 'next/link';
-export default function Home() { return <main className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">R</span> Rosterly</div><nav className="nav"><Link className="active" href="/">Overview</Link><Link href="/employees">Employees</Link><Link href="/attendance">Attendance</Link><Link href="/payroll">Payroll</Link><Link href="/reports">Reports</Link></nav></aside><section className="main"><header className="topbar"><div><span className="eyebrow">WORKFORCE MANAGEMENT</span><h1 className="title">Welcome to Rosterly</h1></div><Link href="/login" className="button">Sign in</Link></header><div className="content"><div><span className="eyebrow">ATTENDANCE &amp; PAYROLL</span><h2 className="title">A clearer view of your workforce</h2><p className="eyebrow" style={{marginTop:12}}>Connect your MongoDB database and sign in to manage live employee records.</p></div><div className="grid cards">{[['Employee management','Profiles and rates','Admin controls'],['Daily attendance','Date based register','Not Marked by default'],['Overtime tracking','Calculated from hours','Employee scoped'],['Payroll snapshots','Preview and finalize','Admin only']].map(([a,b,c])=><article className="card" key={a}><div className="metric-label">{a}</div><div className="metric" style={{fontSize:18}}>{b}</div><div className="metric-note">{c}</div></article>)}</div><div className="grid section-grid"><article className="card"><h3 className="section-title">Start here</h3><div className="row"><span>Record daily attendance</span><Link className="button" href="/attendance">Open register</Link></div><div className="row"><span>Review employees</span><Link className="button secondary" href="/employees">Employees</Link></div></article><article className="card"><h3 className="section-title">Secure by role</h3><p className="metric-note" style={{lineHeight:1.8}}>Employees sign in with their employee ID and see only their own attendance and overtime hours. Financial data stays admin-only.</p></article></div></div></section></main>; }
+import { redirect } from 'next/navigation';
+import { auth } from '@/lib/auth';
+
+export default async function Home() {
+  const session = await auth();
+
+  if (session?.user?.role === 'employee') redirect('/my-attendance');
+  if (session?.user?.role === 'admin') redirect('/dashboard');
+  redirect('/login');
+}

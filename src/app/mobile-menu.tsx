@@ -1,0 +1,128 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  CalendarDays,
+  ClipboardCheck,
+  FileText,
+  LayoutDashboard,
+  Menu,
+  Settings,
+  UserRound,
+  UsersRound,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+
+type MenuItem = { label: string; href: string; icon: LucideIcon };
+
+const adminItems: MenuItem[] = [
+  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Attendance Register', href: '/attendance', icon: CalendarDays },
+  { label: 'Employees', href: '/employees', icon: UsersRound },
+  { label: 'Reports', href: '/reports', icon: FileText },
+  { label: 'Settings', href: '/settings', icon: Settings },
+];
+
+const employeeItems: MenuItem[] = [
+  { label: 'Dashboard', href: '/my-attendance#overview', icon: LayoutDashboard },
+  { label: 'My Attendance', href: '/my-attendance#attendance-calendar', icon: CalendarDays },
+  { label: 'Leave', href: '/my-attendance?section=leave#leave-request', icon: ClipboardCheck },
+  { label: 'Profile', href: '/my-profile', icon: UserRound },
+];
+
+const adminPaths = ['/dashboard', '/attendance', '/employees', '/reports', '/settings', '/payroll', '/corrections', '/audit', '/backups'];
+
+export function MobileMenu() {
+  const pathname = usePathname();
+  const isEmployee = pathname.startsWith('/my-');
+  const isAdmin = adminPaths.some(path => pathname === path || pathname.startsWith(`${path}/`));
+  const items = isEmployee ? employeeItems : adminItems;
+  const [open, setOpen] = useState(false);
+  const [activeHref, setActiveHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOpen(false);
+    if (isEmployee && pathname === '/my-attendance') {
+      const section = new URLSearchParams(window.location.search).get('section');
+      setActiveHref(section === 'leave' ? employeeItems[2].href : window.location.hash === '#attendance-calendar' ? employeeItems[1].href : employeeItems[0].href);
+    } else {
+      setActiveHref(null);
+    }
+  }, [isEmployee, pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
+  if (!isEmployee && !isAdmin) return null;
+
+  function chooseItem(item: MenuItem) {
+    setOpen(false);
+    setActiveHref(item.href);
+    if (item.label === 'Leave') window.dispatchEvent(new Event('rosterly:open-leave-request'));
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="fixed left-3 top-2 z-[80] grid h-12 w-12 place-items-center rounded-xl border border-slate-200 bg-white text-slate-800 shadow-md lg:hidden"
+        aria-label={open ? 'Close menu' : 'Open menu'}
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >
+        {open ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-[70] lg:hidden">
+          <button type="button" className="mobile-menu-overlay absolute inset-0 h-full w-full bg-slate-950/60" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <aside className="mobile-drawer absolute inset-y-0 left-0 z-10 flex w-[min(320px,86vw)] flex-col gap-6 overflow-y-auto bg-slate-900 px-5 pb-8 pt-5 text-white shadow-2xl" role="dialog" aria-modal="true" aria-label={`${isEmployee ? 'Employee' : 'Admin'} menu`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3 text-lg font-bold">
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-400 text-white">R</span>
+                Rosterly
+              </div>
+              <button type="button" className="grid h-12 w-12 place-items-center rounded-xl text-white hover:bg-white/10" aria-label="Close menu" onClick={() => setOpen(false)}>
+                <X size={24} aria-hidden="true" />
+              </button>
+            </div>
+            <nav className="grid gap-2" aria-label={`${isEmployee ? 'Employee' : 'Admin'} navigation`}>
+              {items.map(item => {
+                const Icon = item.icon;
+                const itemPath = item.href.split(/[?#]/, 1)[0];
+                const active = activeHref
+                  ? activeHref === item.href
+                  : itemPath === pathname || pathname.startsWith(`${itemPath}/`);
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => chooseItem(item)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex min-h-12 items-center gap-4 rounded-xl px-4 py-3 text-base font-semibold transition-colors ${active ? 'bg-indigo-100 text-indigo-900' : 'text-slate-100 hover:bg-white/10'}`}
+                  >
+                    <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
