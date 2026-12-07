@@ -1,0 +1,92 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { auth } from '@/lib/auth';
+import { connectDB } from '@/lib/db';
+import { AuditLog, Employee } from '@/lib/models';
+
+const rateForm = z.object({
+  dailySalaryPaise: z.number().int().nonnegative(),
+  otRatePaise: z.number().int().nonnegative(),
+  effectiveFrom: z.coerce.date(),
+});
+type Context = { params: Promise<{ employeeId: string }> };
+
+async function employeeForAdmin(context: Context) {
+  const session = await auth();
+  if (session?.user?.role !== 'admin') return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  const { employeeId } = await context.params;
+  await connectDB();
+  const employee = await Employee.findOne({ employeeId, deletedAt: null });
+  if (!employee) return { response: NextResponse.json({ error: 'Employee not found' }, { status: 404 }) };
+  return { employee, actor: session.user.email || session.user.id };
+}
+
+function latestRate(rates: any[]) {
+  return [...rates].sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())[0];
+}
+
+export async function GET(_request: Request, context: Context) {
+  const result = await employeeForAdmin(context);
+  if ('response' in result) return result.response;
+  const rates = [...(result.employee.rates || [])].sort((a: any, b: any) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime());
+  return NextResponse.json(rates);
+}
+
+export async function POST(request: Request, context: Context) {
+  const result = await employeeForAdmin(context);
+  if ('response' in result) return result.response;
+  const parsed = rateForm.safeParse(await request.json());
+  if (!parsed.success) return NextResponse.json({ error: 'Enter valid salary rates and an effective date.' }, { status: 400 });
+  const { employee, actor } = result;
+  const effectiveFrom = new Date(Date.UTC(parsed.data.effectiveFrom.getUTCFullYear(), parsed.data.effectiveFrom.getUTCMonth(), parsed.data.effectiveFrom.getUTCDate()));
+  if ((employee.rates || []).some((rate: any) => new Date(rate.effectiveFrom).getTime() === effectiveFrom.getTime())) return NextResponse.json({ error: 'A salary rate already exists for that date.' }, { status: 409 });
+  employee.rates = employee.rates || [];
+  employee.rates.push({ ...parsed.data, effectiveFrom });
+  const latest = latestRate(employee.rates as any[]);
+  employee.dailySalaryPaise = latest.dailySalaryPaise;
+  employee.otRatePaise = latest.otRatePaise;
+  await employee.save();
+  await AuditLog.create({ actor, action: 'employee.salary-rate.create', entity: 'Employee', entityId: String(employee._id), changes: parsed.data });
+  return NextResponse.json({ rates: employee.rates }, { status: 201 });
+}
+
+export async function PATCH(request: Request, context: Context) {
+  const result = await employeeForAdmin(context);
+  if ('response' in result) return result.response;
+  const parsed = rateForm.safeParse(await request.json());
+  const rateId = new URL(request.url).searchParams.get('rateId');
+  if (!rateId) return NextResponse.json({ error: 'rateId is required.' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: 'Enter valid salary rates and an effective date.' }, { status: 400 });
+  const { employee, actor } = result;
+  const rate = employee.rates?.id(rateId);
+  if (!rate) return NextResponse.json({ error: 'Salary rate not found.' }, { status: 404 });
+  const effectiveFrom = new Date(Date.UTC(parsed.data.effectiveFrom.getUTCFullYear(), parsed.data.effectiveFrom.getUTCMonth(), parsed.data.effectiveFrom.getUTCDate()));
+  if ((employee.rates || []).some((item: any) => String(item._id) !== rateId && new Date(item.effectiveFrom).getTime() === effectiveFrom.getTime())) return NextResponse.json({ error: 'A salary rate already exists for that date.' }, { status: 409 });
+  const previous = { dailySalaryPaise: rate.dailySalaryPaise, otRatePaise: rate.otRatePaise, effectiveFrom: rate.effectiveFrom };
+  Object.assign(rate, parsed.data, { effectiveFrom });
+  const latest = latestRate(employee.rates as any[]);
+  employee.dailySalaryPaise = latest.dailySalaryPaise;
+  employee.otRatePaise = latest.otRatePaise;
+  await employee.save();
+  await AuditLog.create({ actor, action: 'employee.salary-rate.update', entity: 'Employee', entityId: String(employee._id), changes: { previous, updated: parsed.data } });
+  return NextResponse.json({ rates: employee.rates });
+}
+
+export async function DELETE(request: Request, context: Context) {
+  const result = await employeeForAdmin(context);
+  if ('response' in result) return result.response;
+  const rateId = new URL(request.url).searchParams.get('rateId');
+  if (!rateId) return NextResponse.json({ error: 'rateId is required.' }, { status: 400 });
+  const { employee, actor } = result;
+  const rate = employee.rates?.id(rateId);
+  if (!rate) return NextResponse.json({ error: 'Salary rate not found.' }, { status: 404 });
+  if ((employee.rates?.length || 0) <= 1) return NextResponse.json({ error: 'An employee must keep at least one salary rate.' }, { status: 409 });
+  const removed = { dailySalaryPaise: rate.dailySalaryPaise, otRatePaise: rate.otRatePaise, effectiveFrom: rate.effectiveFrom };
+  employee.rates?.pull({ _id: rateId });
+  const latest = latestRate(employee.rates as any[]);
+  employee.dailySalaryPaise = latest.dailySalaryPaise;
+  employee.otRatePaise = latest.otRatePaise;
+  await employee.save();
+  await AuditLog.create({ actor, action: 'employee.salary-rate.delete', entity: 'Employee', entityId: String(employee._id), changes: { removed } });
+  return NextResponse.json({ rates: employee.rates });
+}

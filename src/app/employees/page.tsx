@@ -1,0 +1,64 @@
+'use client';
+import Link from 'next/link';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { copyText } from '@/lib/copy-text';
+
+type Rate = { _id: string; dailySalaryPaise: number; otRatePaise: number; effectiveFrom: string };
+type Employee = { employeeId: string; name: string; mobile: string; joiningDate: string; dailySalaryPaise: number; otRatePaise: number; status: string; designation?: string; email?: string; rates?: Rate[] };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+
+export default function Employees() {
+  const [items, setItems] = useState<Employee[]>([]), [q, setQ] = useState(''), [status, setStatus] = useState('All');
+  const [message, setMessage] = useState(''), [resetCredentials, setResetCredentials] = useState('');
+  const [selected, setSelected] = useState<Employee | null>(null), [rates, setRates] = useState<Rate[]>([]);
+  const [rateId, setRateId] = useState(''), [daily, setDaily] = useState(''), [ot, setOt] = useState(''), [effectiveFrom, setEffectiveFrom] = useState(today());
+  const [busy, setBusy] = useState(false);
+  async function load() { const r = await fetch('/api/employees'); if (r.ok) setItems(await r.json()); else setMessage('Sign in as an administrator to load employees.'); }
+  useEffect(() => { load(); }, []);
+  const rows = useMemo(() => items.filter(e => (status === 'All' || e.status === status) && `${e.name} ${e.employeeId} ${e.mobile}`.toLowerCase().includes(q.toLowerCase())), [items, status, q]);
+  async function openEmployee(e: Employee) {
+    setSelected(e); setRateId(''); setDaily((e.dailySalaryPaise / 100).toFixed(2)); setOt((e.otRatePaise / 100).toFixed(2)); setEffectiveFrom(today());
+    const r = await fetch(`/api/employees/${e.employeeId}/rates`); setRates(r.ok ? await r.json() : e.rates || []);
+  }
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!selected) return; setBusy(true);
+    const f = new FormData(event.currentTarget);
+    const r = await fetch('/api/employees', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employeeId: selected.employeeId, name: f.get('name'), mobile: f.get('mobile'), email: f.get('email'), designation: f.get('designation') }) });
+    const data = await r.json(); setBusy(false);
+    if (!r.ok) { setMessage(data.error || 'Employee update failed.'); return; }
+    setMessage('Employee details saved.'); await load();
+  }
+  async function saveRate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!selected) return; setBusy(true);
+    const url = `/api/employees/${selected.employeeId}/rates${rateId ? `?rateId=${encodeURIComponent(rateId)}` : ''}`;
+    const r = await fetch(url, { method: rateId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dailySalaryPaise: Math.round(Number(daily) * 100), otRatePaise: Math.round(Number(ot) * 100), effectiveFrom }) });
+    const data = await r.json(); setBusy(false);
+    if (!r.ok) { setMessage(data.error || 'Salary rate could not be saved.'); return; }
+    setRates(data.rates); setRateId(''); setDaily((data.rates.sort((a: Rate, b: Rate) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())[0].dailySalaryPaise / 100).toFixed(2));
+    setOt((data.rates[0].otRatePaise / 100).toFixed(2)); setEffectiveFrom(today()); setMessage('Salary rate saved.'); await load();
+  }
+  function editRate(rate: Rate) { setRateId(rate._id); setDaily((rate.dailySalaryPaise / 100).toFixed(2)); setOt((rate.otRatePaise / 100).toFixed(2)); setEffectiveFrom(new Date(rate.effectiveFrom).toISOString().slice(0, 10)); }
+  async function deleteRate(rate: Rate) {
+    if (!selected || !confirm(`Delete the salary rate effective ${new Date(rate.effectiveFrom).toLocaleDateString()}?`)) return;
+    const r = await fetch(`/api/employees/${selected.employeeId}/rates?rateId=${encodeURIComponent(rate._id)}`, { method: 'DELETE' }); const data = await r.json();
+    if (!r.ok) { setMessage(data.error || 'Salary rate could not be deleted.'); return; }
+    setRates(data.rates); setMessage('Salary rate deleted.'); await load();
+  }
+  async function deactivate(employeeId: string) { if (!confirm(`Deactivate ${employeeId}? Historical attendance and payroll will be preserved.`)) return; const r = await fetch('/api/employees', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employeeId }) }); setMessage(r.ok ? 'Employee deactivated.' : 'Unable to deactivate employee.'); load(); }
+  async function reset(employeeId: string) { if (!confirm(`Reset the password for ${employeeId}?`)) return; const r = await fetch(`/api/employees/${employeeId}/reset-password`, { method: 'POST' }); const d = await r.json(); if (!r.ok) { setMessage(d.error || 'Password reset failed.'); return; } const credentials = `${d.employeeId} / ${d.password}`; setResetCredentials(credentials); try { await copyText(credentials); setMessage('New credentials copied. They are also shown below.'); } catch { setMessage('Clipboard is unavailable here. Copy the new credentials shown below.'); } window.setTimeout(() => setMessage(''), 3000); }
+  async function copyReset() { try { await copyText(resetCredentials); setMessage('Credentials copied.'); } catch { setMessage('Clipboard is unavailable here. Select the credentials below and copy them manually.'); } window.setTimeout(() => setMessage(''), 3000); }
+
+  return <main className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">R</span> Rosterly</div><nav className="nav"><Link href="/dashboard">Dashboard</Link><Link className="active" href="/employees">Employees</Link><Link href="/attendance">Attendance</Link><Link href="/payroll">Payroll</Link><Link href="/reports">Reports</Link><Link href="/corrections">Corrections</Link><Link href="/settings">Settings</Link><Link href="/backups">Backups</Link></nav></aside>
+    <section className="main"><header className="topbar"><span className="eyebrow">WORKFORCE / EMPLOYEES</span><Link href="/dashboard" className="button secondary">Dashboard</Link></header><div className="content">
+      <div className="employee-heading"><div><span className="eyebrow">TEAM MANAGEMENT</span><h1 className="title">Employee directory</h1><p className="eyebrow">Manage employee details and dated pay rates.</p></div><Link className="button" href="/employees/new">＋ Add employee</Link></div>
+      <div className="toolbar"><input className="input" placeholder="Search name or employee ID" value={q} onChange={e => setQ(e.target.value)} /><select className="input" value={status} onChange={e => setStatus(e.target.value)}><option>All</option><option>Active</option><option>Inactive</option></select></div>
+      {message && <p role="status" className="notice">{message}</p>}{resetCredentials && <section className="card credentials-card"><b>New employee credentials</b><p><code>{resetCredentials}</code></p><button className="button secondary" onClick={copyReset}>Copy credentials</button></section>}
+      <div className="card"><div className="table-wrap"><table className="table"><thead><tr><th>EMPLOYEE</th><th>MOBILE</th><th>JOINED</th><th>DAILY RATE</th><th>OT RATE</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{rows.map(e => <tr key={e.employeeId}><td><b>{e.name}</b><br /><span className="eyebrow">{e.employeeId}{e.designation ? ` · ${e.designation}` : ''}</span></td><td>{e.mobile}</td><td>{new Date(e.joiningDate).toLocaleDateString()}</td><td><span className="salary-chip">{inr(e.dailySalaryPaise)}<small> / day</small></span></td><td>{inr(e.otRatePaise)}<small> / hour</small></td><td><span className={`badge ${e.status === 'Active' ? 'green' : 'rose'}`}>{e.status}</span></td><td><div className="action-list"><button className="button secondary" onClick={() => openEmployee(e)}>Edit &amp; salary</button><button className="button secondary" onClick={() => reset(e.employeeId)}>Reset password</button>{e.status === 'Active' && <button className="button secondary" onClick={() => deactivate(e.employeeId)}>Deactivate</button>}</div></td></tr>)}</tbody></table>{!rows.length && <p style={{ padding: 28, textAlign: 'center', color: '#738099' }}>{message || 'No employees match this filter.'}</p>}</div></div>
+      {selected && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}><section className="salary-modal" role="dialog" aria-modal="true" aria-labelledby="employee-modal-title"><div className="modal-head"><div><span className="eyebrow">{selected.employeeId}</span><h2 id="employee-modal-title" className="section-title">Employee &amp; salary settings</h2></div><button className="button secondary" onClick={() => setSelected(null)}>Close</button></div>
+        <form className="modal-form" onSubmit={saveProfile}><label className="metric-label">Full name<input className="input" name="name" defaultValue={selected.name} required /></label><label className="metric-label">Mobile<input className="input" name="mobile" defaultValue={selected.mobile} required /></label><label className="metric-label">Email<input className="input" name="email" type="email" defaultValue={selected.email || ''} /></label><label className="metric-label">Designation<input className="input" name="designation" defaultValue={selected.designation || ''} /></label><button className="button" disabled={busy}>Save employee details</button></form>
+        <div className="rate-panel"><div className="rate-panel-title"><div><span className="eyebrow">PAY HISTORY</span><h3 className="section-title">Salary rates</h3></div><span className="badge blue">{rates.length} records</span></div><div className="rate-history">{rates.map(rate => <div className="rate-item" key={rate._id}><div><b>{inr(rate.dailySalaryPaise)} <small>/ day</small></b><span>{inr(rate.otRatePaise)} / OT hour</span></div><div><span className="eyebrow">Effective {new Date(rate.effectiveFrom).toLocaleDateString()}</span><div className="action-list"><button className="button tiny secondary" type="button" onClick={() => editRate(rate)}>Edit</button><button className="button tiny danger" type="button" onClick={() => deleteRate(rate)}>Delete</button></div></div></div>)}{!rates.length && <p className="eyebrow">No salary history found.</p>}</div></div>
+        <form className="rate-form" onSubmit={saveRate}><h4>{rateId ? 'Update salary rate' : 'Add a salary rate'}</h4><label className="metric-label">Daily salary (INR)<input className="input" type="number" min="0" step=".01" value={daily} onChange={e => setDaily(e.target.value)} required /></label><label className="metric-label">Overtime per hour (INR)<input className="input" type="number" min="0" step=".01" value={ot} onChange={e => setOt(e.target.value)} required /></label><label className="metric-label">Effective from<input className="input" type="date" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} required /></label><div className="action-list"><button className="button" disabled={busy}>{rateId ? 'Save rate changes' : 'Add salary rate'}</button>{rateId && <button className="button secondary" type="button" onClick={() => { setRateId(''); setEffectiveFrom(today()); }}>Cancel edit</button>}</div></form>
+      </section></div>}
+    </div></section></main>;
+}
