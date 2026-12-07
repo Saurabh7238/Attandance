@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
+  Clock3,
   FileText,
   LayoutDashboard,
   Menu,
@@ -34,6 +35,7 @@ const employeeItems: MenuItem[] = [
   { label: 'My Attendance', href: '/my-attendance#attendance-calendar', icon: CalendarDays },
   { label: 'Leave', href: '/my-attendance?section=leave#leave-request', icon: ClipboardCheck },
   { label: 'Profile', href: '/my-profile', icon: UserRound },
+  { label: 'My overtime', href: '/my-overtime', icon: Clock3 },
 ];
 
 const adminPaths = ['/dashboard', '/attendance', '/employees', '/reports', '/settings', '/payroll', '/corrections', '/audit', '/backups'];
@@ -126,9 +128,6 @@ export function MobileMenu() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-pink-400 to-violet-500 text-white">R</span>
                 Rosterly
               </div>
-              <button type="button" className="grid h-12 w-12 place-items-center rounded-xl text-white hover:bg-white/10" aria-label="Close menu" onClick={() => setOpen(false)}>
-                <X size={24} aria-hidden="true" />
-              </button>
             </div>
             {isAdmin && (
               <label className="grid w-full min-w-0 gap-2 text-sm font-semibold text-slate-100">
