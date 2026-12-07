@@ -3,7 +3,7 @@ import mongoose, { Schema, models, model } from 'mongoose';
 const EmployeeSchema = new Schema({
   employeeId: { type: String, required: true, unique: true, immutable: true, index: true },
   sequence: { type: Number, required: true, unique: true },
-  companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], index: true },
+  companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], index: true }, siteName: { type: String, trim: true, index: true },
   name: { type: String, required: true, trim: true }, mobile: { type: String, required: true },
   email: { type: String, lowercase: true, trim: true }, designation: String, photoUrl: String,
   joiningDate: { type: Date, required: true }, leavingDate: Date,
@@ -13,6 +13,7 @@ const EmployeeSchema = new Schema({
 }, { timestamps: true });
 const AttendanceSchema = new Schema({
   employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true, index: true },
+  siteName: { type: String, trim: true, index: true },
   date: { type: Date, required: true }, status: { type: String, enum: ['Present','Absent','Half Day','Leave','Weekly Off','Holiday','Not Marked'], required: true },
   workplaceHours: { type: Number, min: 0, default: 0 }, otHours: { type: Number, min: 0, default: 0 }, remarks: String,
   changedBy: String, changeReason: String, history: [{ status: String, workplaceHours: Number, otHours: Number, changedBy: String, changedAt: Date, reason: String }]
@@ -22,6 +23,12 @@ const AdminSchema = new Schema({ email: { type: String, unique: true, lowercase:
 const PayrollSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, month: String, status: { type: String, enum: ['Pending','Partially Paid','Paid'], default: 'Pending' }, finalizedAt: Date, snapshot: Schema.Types.Mixed, totalPaise: Number, audit: [Schema.Types.Mixed] }, { timestamps: true });
 PayrollSchema.index({ employee: 1, month: 1 }, { unique: true });
 const SettingSchema = new Schema({ key: { type: String, unique: true, required: true }, value: Schema.Types.Mixed }, { timestamps: true });
+const SiteSchema = new Schema({
+  companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], required: true },
+  name: { type: String, required: true, trim: true },
+  normalizedName: { type: String, required: true },
+}, { timestamps: true });
+SiteSchema.index({ companyId: 1, normalizedName: 1 }, { unique: true });
 const CorrectionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, date: Date, currentStatus: String, requestedStatus: String, reason: { type: String, required: true }, status: { type: String, enum: ['Pending','Approved','Rejected'], default: 'Pending' }, reviewedBy: String, reviewNote: String, reviewedAt: Date }, { timestamps: true });
 const SalaryTransactionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, month: String, kind: { type: String, enum: ['Bonus','Advance','Deduction','Payment'], required: true }, amountPaise: { type: Number, required: true, min: 0 }, date: Date, method: String, remarks: String, createdBy: String }, { timestamps: true });
 const CounterSchema = new Schema({ key: { type: String, unique: true }, value: { type: Number, default: 1000 } });
@@ -35,6 +42,7 @@ export const Admin = models.Admin || model('Admin', AdminSchema);
 export const Payroll = models.Payroll || model('Payroll', PayrollSchema);
 export const AuditLog = models.AuditLog || model('AuditLog', AuditSchema);
 export const Setting = models.Setting || model('Setting', SettingSchema);
+export const Site = models.Site || model('Site', SiteSchema);
 export const CorrectionRequest = models.CorrectionRequest || model('CorrectionRequest', CorrectionSchema);
 export const SalaryTransaction = models.SalaryTransaction || model('SalaryTransaction', SalaryTransactionSchema);
 export const Counter = models.Counter || model('Counter', CounterSchema);

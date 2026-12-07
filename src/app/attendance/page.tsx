@@ -1,20 +1,224 @@
 'use client';
 import Link from 'next/link';
-import {useEffect,useMemo,useState} from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck2 } from 'lucide-react';
 import { notify } from '@/lib/toast';
-type Employee={employeeId:string;name:string};
-type Row={employeeId:string;status:string;workplaceHours:number;otHours?:number;otReason?:string;remarks:string;manualOT?:boolean};
-const localDay=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-export default function AttendancePage(){
- const[employees,setEmployees]=useState<Employee[]>([]),[rows,setRows]=useState<Record<string,Row>>({}),[date,setDate]=useState(localDay()),[message,setMessage]=useState(''),[query,setQuery]=useState(''),[threshold,setThreshold]=useState(9),[dirty,setDirty]=useState(false);
- async function load(day:string){const er=await fetch('/api/employees?active=1');if(!er.ok){setMessage('Sign in as an administrator to load employees.');notify('Sign in as an administrator to load employees.','error');return}const list:Employee[]=await er.json();setEmployees(list);const ar=await fetch(`/api/attendance?month=${day.slice(0,7)}`),existing:any[]=ar.ok?await ar.json():[];const by=new Map(existing.map(r=>[`${r.employee?.employeeId}:${String(r.date).slice(0,10)}`,r]));const serverRows=Object.fromEntries(list.map(e=>{const old:any=by.get(`${e.employeeId}:${day}`);return[e.employeeId,{employeeId:e.employeeId,status:old?.status||'Not Marked',workplaceHours:old?.workplaceHours||0,otHours:old?.otHours||0,remarks:old?.remarks||'',manualOT:false}]}));const draft=localStorage.getItem(`rosterly-attendance-${day}`);if(draft){try{setRows({...serverRows,...JSON.parse(draft)});setDirty(true);setMessage('Recovered an unsaved local draft. Save to confirm it with the server.');return}catch{localStorage.removeItem(`rosterly-attendance-${day}`)}}setRows(serverRows);setDirty(false)}
- useEffect(()=>{load(date);fetch('/api/settings').then(r=>r.ok?r.json():null).then(v=>{if(v?.otThresholdHours)setThreshold(v.otThresholdHours)})},[]);
- useEffect(()=>{if(dirty&&Object.keys(rows).length)localStorage.setItem(`rosterly-attendance-${date}`,JSON.stringify(rows))},[dirty,rows,date]);
- function change(id:string,key:keyof Row,value:any){setDirty(true);setRows(current=>({...current,[id]:{...current[id],[key]:value}}))}
- const visible=useMemo(()=>employees.filter(e=>`${e.name} ${e.employeeId}`.toLowerCase().includes(query.toLowerCase())),[employees,query]);
- function markAll(status:string){setDirty(true);setRows(current=>({...current,...Object.fromEntries(visible.map(e=>[e.employeeId,{...current[e.employeeId],status,manualOT:false,otHours:undefined,otReason:''}]))}))}
- async function save(){const payload=Object.values(rows).map(r=>({employeeId:r.employeeId,date,status:r.status,workplaceHours:r.workplaceHours,remarks:r.remarks,...(r.manualOT?{otHours:Number(r.otHours||0),otReason:r.otReason}:{})}));try{const res=await fetch('/api/attendance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!res.ok){notify('Attendance could not be marked. Please try again.','error');return}notify('Attendance marked successfully.');localStorage.removeItem(`rosterly-attendance-${date}`);setDirty(false);setMessage('');load(date)}catch{notify('We could not connect. Attendance was not marked.','error')}}
- const counts=Object.values(rows).reduce((a,r)=>{a[r.status]=(a[r.status]||0)+1;return a},{Present:0,Absent:0,'Half Day':0,'Not Marked':0} as Record<string,number>);
- return <main className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">R</span> Rosterly</div><nav className="nav"><Link href="/dashboard">Dashboard</Link><Link href="/employees">Employees</Link><Link className="active" href="/attendance">Attendance</Link><Link href="/payroll">Payroll</Link><Link href="/reports">Reports</Link><Link href="/corrections">Corrections</Link><Link href="/audit">Audit history</Link><Link href="/settings">Settings</Link><Link href="/backups">Backups</Link></nav></aside><section className="main"><header className="topbar"><span className="eyebrow">WORKFORCE / ATTENDANCE</span><Link href="/dashboard" className="button secondary">Dashboard</Link></header><div className="content"><h1 className="title">Daily attendance</h1><p className="eyebrow flex items-center gap-2"><CalendarCheck2 size={16} aria-hidden="true" /><span>Record who is present for the selected date. Not marked means no attendance has been saved yet.</span></p><p className="eyebrow">Overtime starts after {threshold} workplace hours.</p><div className="toolbar"><label className="metric-label">Date <input className="input" type="date" value={date} onChange={e=>{setDirty(false);setDate(e.target.value);load(e.target.value)}}/></label><input className="input" placeholder="Search employee" value={query} onChange={e=>setQuery(e.target.value)}/><button className="button secondary" onClick={()=>markAll('Present')}>Mark visible present</button><button className="button secondary" onClick={()=>{if(confirm('Mark all visible employees absent?'))markAll('Absent')}}>Mark visible absent</button><button className="button" onClick={save}>Mark Attendance</button></div><div className="toolbar" style={{marginTop:-8}}>{Object.entries(counts).map(([k,v])=><span key={k} className="badge">{k}: {v}</span>)}<span className="eyebrow">{dirty?'Unsaved draft · ':''}{message}</span></div><div className="card"><div className="table-wrap"><table className="table"><thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>WORKPLACE HOURS</th><th>OT HOURS</th><th>REMARKS</th></tr></thead><tbody>{visible.map(e=>{const r=rows[e.employeeId],autoOT=['Present','Half Day'].includes(r?.status||'')?Math.max(0,Number(r?.workplaceHours||0)-threshold):0;return <tr key={e.employeeId}><td><b>{e.name}</b><br/><span className="eyebrow">{e.employeeId}</span></td><td><select className="input" value={r?.status||'Not Marked'} onChange={v=>change(e.employeeId,'status',v.target.value)}>{['Not Marked','Present','Absent','Half Day','Leave','Weekly Off','Holiday'].map(s=><option key={s}>{s}</option>)}</select></td><td><input className="input" type="number" min="0" max="24" step=".25" value={r?.workplaceHours||0} onChange={v=>change(e.employeeId,'workplaceHours',Number(v.target.value))}/></td><td><input className="input" aria-label="Overtime hours correction" type="number" min="0" max="24" step=".25" value={r?.manualOT?r.otHours:autoOT} onChange={v=>{change(e.employeeId,'manualOT',true);change(e.employeeId,'otHours',Number(v.target.value))}}/><input className="input" aria-label="Overtime correction reason" placeholder="Reason for manual correction" value={r?.otReason||''} onChange={v=>change(e.employeeId,'otReason',v.target.value)} style={{marginTop:4}}/></td><td><input className="input" value={r?.remarks||''} onChange={v=>change(e.employeeId,'remarks',v.target.value)}/></td></tr>})}</tbody></table>{!visible.length&&<p style={{padding:30,textAlign:'center'}}>{message||'No active employees match.'}</p>}</div></div></div></section></main>
+
+type Employee = { employeeId: string; name: string };
+type Row = { employeeId: string; status: string; workplaceHours: number; otHours?: number; otReason?: string; remarks: string; manualOT?: boolean };
+const localDay = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const draftKey = (date: string, site: string) => `rosterly-attendance-${date}-${encodeURIComponent(site)}`;
+
+export default function AttendancePage() {
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [rows, setRows] = useState<Record<string, Row>>({});
+  const [date, setDate] = useState(localDay());
+  const [message, setMessage] = useState('');
+  const [query, setQuery] = useState('');
+  const [threshold, setThreshold] = useState(9);
+  const [dirty, setDirty] = useState(false);
+  const [sites, setSites] = useState<string[]>([]);
+  const [siteName, setSiteName] = useState('');
+
+  async function load(day: string, site: string) {
+    const employeeResponse = await fetch(`/api/employees?active=1&siteName=${encodeURIComponent(site)}`);
+    if (!employeeResponse.ok) {
+      setMessage('Sign in as an administrator to load employees.');
+      notify('Sign in as an administrator to load employees.', 'error');
+      return;
+    }
+    const list: Employee[] = await employeeResponse.json();
+    setEmployees(list);
+    const attendanceResponse = await fetch(`/api/attendance?month=${day.slice(0, 7)}&siteName=${encodeURIComponent(site)}`);
+    if (!attendanceResponse.ok) {
+      notify('Attendance for this site could not be loaded.', 'error');
+      return;
+    }
+    const existing: any[] = await attendanceResponse.json();
+    const byDateAndEmployee = new Map(existing.map(record => [`${record.employee?.employeeId}:${String(record.date).slice(0, 10)}`, record]));
+    const serverRows = Object.fromEntries(list.map(employee => {
+      const old: any = byDateAndEmployee.get(`${employee.employeeId}:${day}`);
+      return [employee.employeeId, {
+        employeeId: employee.employeeId,
+        status: old?.status || 'Not Marked',
+        workplaceHours: old?.workplaceHours || 0,
+        otHours: old?.otHours || 0,
+        remarks: old?.remarks || '',
+        manualOT: false,
+      }];
+    }));
+    const key = draftKey(day, site);
+    const draft = localStorage.getItem(key);
+    if (draft) {
+      try {
+        setRows({ ...serverRows, ...JSON.parse(draft) });
+        setDirty(true);
+        setMessage('Recovered an unsaved draft for this site. Save to confirm it.');
+        return;
+      } catch {
+        localStorage.removeItem(key);
+      }
+    }
+    setRows(serverRows);
+    setDirty(false);
+    setMessage('');
+  }
+
+  useEffect(() => {
+    fetch('/api/sites')
+      .then(async response => {
+        if (!response.ok) throw new Error('Sites could not be loaded.');
+        return response.json();
+      })
+      .then(data => {
+        setSites(data.sites);
+        setSiteName(current => current || data.sites[0] || '');
+      })
+      .catch(() => notify('Could not load sites. Attendance site selection is unavailable.', 'error'));
+    fetch('/api/settings')
+      .then(response => response.ok ? response.json() : null)
+      .then(settings => {
+        if (settings?.otThresholdHours) setThreshold(settings.otThresholdHours);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (siteName) void load(date, siteName);
+  }, [date, siteName]);
+
+  useEffect(() => {
+    if (dirty && Object.keys(rows).length && siteName) localStorage.setItem(draftKey(date, siteName), JSON.stringify(rows));
+  }, [dirty, rows, date, siteName]);
+
+  function change(employeeId: string, key: keyof Row, value: any) {
+    setDirty(true);
+    setRows(current => ({ ...current, [employeeId]: { ...current[employeeId], [key]: value } }));
+  }
+
+  const visible = useMemo(
+    () => employees.filter(employee => `${employee.name} ${employee.employeeId}`.toLowerCase().includes(query.toLowerCase())),
+    [employees, query],
+  );
+
+  function markAll(status: string) {
+    setDirty(true);
+    setRows(current => ({
+      ...current,
+      ...Object.fromEntries(visible.map(employee => [
+        employee.employeeId,
+        { ...current[employee.employeeId], status, manualOT: false, otHours: undefined, otReason: '' },
+      ])),
+    }));
+  }
+
+  async function save() {
+    if (!siteName) {
+      notify('Choose a site before marking attendance.', 'error');
+      return;
+    }
+    const payload = Object.values(rows).map(row => ({
+      employeeId: row.employeeId,
+      date,
+      status: row.status,
+      workplaceHours: row.workplaceHours,
+      remarks: row.remarks,
+      ...(row.manualOT ? { otHours: Number(row.otHours || 0), otReason: row.otReason } : {}),
+    }));
+    try {
+      const response = await fetch(`/api/attendance?siteName=${encodeURIComponent(siteName)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        notify(data.error || 'Attendance could not be marked. Please try again.', 'error');
+        return;
+      }
+      notify('Attendance marked successfully.');
+      localStorage.removeItem(draftKey(date, siteName));
+      setDirty(false);
+      setMessage('');
+      await load(date, siteName);
+    } catch {
+      notify('We could not connect. Attendance was not marked.', 'error');
+    }
+  }
+
+  const counts = Object.values(rows).reduce((summary, row) => {
+    summary[row.status] = (summary[row.status] || 0) + 1;
+    return summary;
+  }, { Present: 0, Absent: 0, 'Half Day': 0, 'Not Marked': 0 } as Record<string, number>);
+
+  return (
+    <main className="shell">
+      <aside className="sidebar">
+        <div className="brand"><span className="brand-mark">R</span> Rosterly</div>
+        <nav className="nav">
+          <Link href="/dashboard">Dashboard</Link><Link href="/employees">Employees</Link>
+          <Link className="active" href="/attendance">Attendance</Link><Link href="/payroll">Payroll</Link>
+          <Link href="/reports">Reports</Link><Link href="/corrections">Corrections</Link>
+          <Link href="/audit">Audit history</Link><Link href="/settings">Settings</Link><Link href="/backups">Backups</Link>
+        </nav>
+      </aside>
+      <section className="main">
+        <header className="topbar"><span className="eyebrow">WORKFORCE / ATTENDANCE</span><Link href="/dashboard" className="button secondary">Dashboard</Link></header>
+        <div className="content">
+          <h1 className="title">Daily attendance</h1>
+          <p className="eyebrow flex w-full min-w-0 max-w-full items-start gap-2">
+            <CalendarCheck2 className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
+            <span className="min-w-0 break-words">Record who is present for the selected date and site. Not marked means no attendance has been saved yet.</span>
+          </p>
+          <p className="eyebrow">Overtime starts after {threshold} workplace hours.</p>
+          <div className="toolbar">
+            <label className="metric-label">Date
+              <input className="input" type="date" value={date} onChange={event => { setDirty(false); setDate(event.target.value); }} />
+            </label>
+            <label className="metric-label">Site
+              <select className="input" value={siteName} onChange={event => { setDirty(false); setSiteName(event.target.value); }} disabled={!sites.length}>
+                {sites.map(site => <option key={site} value={site}>{site}</option>)}
+              </select>
+            </label>
+            <input className="input" placeholder="Search employee" value={query} onChange={event => setQuery(event.target.value)} />
+            <button className="button secondary" onClick={() => markAll('Present')}>Mark visible present</button>
+            <button className="button secondary" onClick={() => { if (confirm('Mark all visible employees absent?')) markAll('Absent'); }}>Mark visible absent</button>
+            <button className="button" onClick={save}>Mark Attendance</button>
+          </div>
+          <div className="toolbar" style={{ marginTop: -8 }}>
+            {Object.entries(counts).map(([label, count]) => <span key={label} className="badge">{label}: {count}</span>)}
+            <span className="eyebrow">{dirty ? 'Unsaved draft · ' : ''}{message}</span>
+          </div>
+          <div className="card">
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>WORKPLACE HOURS</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
+                <tbody>
+                  {visible.map(employee => {
+                    const row = rows[employee.employeeId];
+                    const autoOT = ['Present', 'Half Day'].includes(row?.status || '') ? Math.max(0, Number(row?.workplaceHours || 0) - threshold) : 0;
+                    return (
+                      <tr key={employee.employeeId}>
+                        <td><b>{employee.name}</b><br /><span className="eyebrow">{employee.employeeId}</span></td>
+                        <td><select className="input" value={row?.status || 'Not Marked'} onChange={event => change(employee.employeeId, 'status', event.target.value)}>{['Not Marked', 'Present', 'Absent', 'Half Day', 'Leave', 'Weekly Off', 'Holiday'].map(status => <option key={status}>{status}</option>)}</select></td>
+                        <td><input className="input" type="number" min="0" max="24" step=".25" value={row?.workplaceHours || 0} onChange={event => change(employee.employeeId, 'workplaceHours', Number(event.target.value))} /></td>
+                        <td>
+                          <input className="input" aria-label="Overtime hours correction" type="number" min="0" max="24" step=".25" value={row?.manualOT ? row.otHours : autoOT} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', Number(event.target.value)); }} />
+                          <input className="input" aria-label="Overtime correction reason" placeholder="Reason for manual correction" value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
+                        </td>
+                        <td><input className="input" value={row?.remarks || ''} onChange={event => change(employee.employeeId, 'remarks', event.target.value)} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!visible.length && <p style={{ padding: 30, textAlign: 'center' }}>{siteName ? 'No active employees assigned to this site.' : 'Choose a site to view employees.'}</p>}
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
 }

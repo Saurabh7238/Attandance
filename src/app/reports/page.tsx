@@ -17,11 +17,20 @@ type TrendRow = {
 export default function Reports() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [employeeId, setEmployeeId] = useState('');
+  const [siteName, setSiteName] = useState('');
+  const [sites, setSites] = useState<string[]>([]);
   const [trend, setTrend] = useState<TrendRow[]>([]);
   const [loadingTrend, setLoadingTrend] = useState(true);
   const employee = employeeId ? `&employeeId=${encodeURIComponent(employeeId)}` : '';
 
   useEffect(() => {
+    fetch('/api/sites')
+      .then(async response => {
+        if (!response.ok) throw new Error('Sites could not be loaded.');
+        return response.json();
+      })
+      .then(data => setSites(data.sites))
+      .catch(() => notify('We could not load site options for attendance reports.', 'error'));
     fetch('/api/dashboard')
       .then(response => {
         if (!response.ok) throw new Error('Reports could not be loaded.');
@@ -32,9 +41,10 @@ export default function Reports() {
       .finally(() => setLoadingTrend(false));
   }, []);
 
+  const site = siteName ? `&siteName=${encodeURIComponent(siteName)}` : '';
   const exports = [
-    ['Monthly attendance Excel', `/api/reports/attendance?month=${month}${employee}`],
-    ['Monthly attendance PDF', `/api/reports/pdf?kind=attendance&month=${month}${employee}`],
+    ['Monthly attendance Excel', `/api/reports/attendance?month=${month}${employee}${site}`],
+    ['Monthly attendance PDF', `/api/reports/pdf?kind=attendance&month=${month}${employee}${site}`],
     ['Monthly payroll Excel', `/api/reports/payroll?month=${month}`],
     ['Payroll PDF', `/api/reports/pdf?kind=payroll&month=${month}`],
   ];
@@ -49,6 +59,12 @@ export default function Reports() {
           <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
         </label>
         <input className="input" placeholder="Employee ID (optional)" value={employeeId} onChange={event => setEmployeeId(event.target.value)} />
+        <label className="metric-label">Attendance site
+          <select className="input" value={siteName} onChange={event => setSiteName(event.target.value)}>
+            <option value="">All sites</option>
+            {sites.map(siteOption => <option key={siteOption} value={siteOption}>{siteOption}</option>)}
+          </select>
+        </label>
       </div>
       {loadingTrend ? <p className="card">Loading charts…</p> : trend.length > 0 && <ReportsCharts data={trend} />}
       <div className="grid cards" style={{ gridTemplateColumns: 'repeat(2,minmax(0,1fr))' }}>

@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, Employee, Payroll } from '@/lib/models';
 import { companyName, selectedCompanyId } from '@/lib/companies';
+import { siteBelongsToCompany } from '@/lib/sites';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -27,8 +28,12 @@ export async function GET(req: Request) {
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);
   const selectedCompany = session.user.role === 'admin' ? companyName(selectedCompanyId(req)) : 'Rosterly Workforce';
+  const requestedSite = url.searchParams.get('siteName');
+  if (requestedSite && kind === 'attendance' && session.user.role === 'admin' && !await siteBelongsToCompany(selectedCompanyId(req), requestedSite)) {
+    return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
+  }
   doc.setFontSize(10);
-  doc.text(`${selectedCompany}  |  ${month}`, 14, 24);
+  doc.text(`${selectedCompany}${requestedSite && kind === 'attendance' ? `  |  ${requestedSite}` : ''}  |  ${month}`, 14, 24);
 
   let body: (string | number)[][] = [];
   if (kind === 'payroll') {
@@ -65,19 +70,26 @@ export async function GET(req: Request) {
       filter.employee = employee._id;
     } else {
       const companyId = selectedCompanyId(req);
-      if (url.searchParams.get('employeeId')) {
-        const found = await Employee.findOne({ employeeId: url.searchParams.get('employeeId'), companyId }).select('_id').lean() as any;
+      const companyEmployees = await Employee.find({ companyId }).select('_id employeeId siteName').lean() as any[];
+      const employeeId = url.searchParams.get('employeeId');
+      if (employeeId) {
+        const found = companyEmployees.find(record => record.employeeId === employeeId);
         if (!found) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
         filter.employee = found._id;
+        if (requestedSite) filter.$or = [{ siteName: requestedSite }, { siteName: { $exists: false }, employee: found.siteName === requestedSite ? found._id : null }];
       } else {
-        const companyEmployees = await Employee.find({ companyId }).select('_id').lean();
         filter.employee = { $in: companyEmployees.map(record => record._id) };
+        if (requestedSite) {
+          const legacyIds = companyEmployees.filter(record => record.siteName === requestedSite).map(record => record._id);
+          filter.$or = [{ siteName: requestedSite }, { siteName: { $exists: false }, employee: { $in: legacyIds } }];
+        }
       }
     }
-    const rows = await Attendance.find(filter).populate('employee', 'employeeId name').sort({ date: 1 }).lean() as any[];
+    const rows = await Attendance.find(filter).populate('employee', 'employeeId name siteName').sort({ date: 1 }).lean() as any[];
     body = rows.map(row => [
       row.employee?.employeeId,
       session.user.role === 'admin' ? row.employee?.name : '',
+      session.user.role === 'admin' ? row.siteName || row.employee?.siteName || '' : '',
       new Date(row.date).toISOString().slice(0, 10),
       row.status,
       row.workplaceHours || 0,
@@ -85,7 +97,7 @@ export async function GET(req: Request) {
     ]);
     autoTable(doc, {
       startY: 30,
-      head: [['Employee ID', 'Employee', 'Date', 'Status', 'Workplace hours', 'OT hours']],
+      head: [['Employee ID', 'Employee', 'Site', 'Date', 'Status', 'Workplace hours', 'OT hours']],
       body,
       styles: { fontSize: 8 },
     });
@@ -101,7 +113,7 @@ export async function GET(req: Request) {
   return new NextResponse(bytes, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${kind}-${month}.pdf"`,
+      'Content-Disposition': `attachment; filename="${kind}-${month}${requestedSite && kind === 'attendance' ? `-${requestedSite.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.pdf"`,
       'Cache-Control': 'no-store',
     },
   });
