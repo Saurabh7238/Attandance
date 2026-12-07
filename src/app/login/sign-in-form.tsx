@@ -12,7 +12,7 @@ export function SignInForm(){
    if(!result||result.error)throw new Error('Check your credentials and try again.');
    const response=await fetch('/api/profile');if(!response.ok)throw new Error('Your profile could not be loaded.');const user=await response.json();
    const name=user.name||user.email||user.employeeId||'your account';notify(`Sign-in successful. Signed in as ${name}.`);
-   const requested=new URLSearchParams(window.location.search).get('callbackUrl');let next=user.role==='employee'?'/my-attendance':'/dashboard';
+   const requested=new URLSearchParams(window.location.search).get('callbackUrl');let next=user.role==='employee'?'/my-attendance':user.role==='admin'?'/dashboard':'/';
    if(requested){try{const target=new URL(requested,window.location.origin);if(target.origin===window.location.origin&&target.pathname!=='/login')next=`${target.pathname}${target.search}${target.hash}`}catch{}}
    setDestination(next);
   }catch(err){notify(err instanceof Error?err.message:'Unable to sign in.','error');setBusy(false)}

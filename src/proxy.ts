@@ -4,7 +4,7 @@ import { getToken } from 'next-auth/jwt';
 const adminPaths=['/dashboard','/employees','/attendance','/payroll','/reports','/corrections','/audit','/settings','/backups'];
 const employeePaths=['/my-attendance','/my-overtime','/my-reports','/my-profile'];
 export async function proxy(req:NextRequest){
-  const token=await getToken({req,secret:process.env.AUTH_SECRET});
+  const token=await getToken({req,secret:process.env.AUTH_SECRET,secureCookie:req.nextUrl.protocol==='https:'});
   const path=req.nextUrl.pathname;
   const adminOnly=adminPaths.some(p=>path===p||path.startsWith(`${p}/`));
   const employeeOnly=employeePaths.some(p=>path===p||path.startsWith(`${p}/`));
