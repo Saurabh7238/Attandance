@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   CalendarDays,
   ClipboardCheck,
+  ClipboardList,
   FileText,
   LayoutDashboard,
   Menu,
@@ -22,6 +23,7 @@ const adminItems: MenuItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Attendance Register', href: '/attendance', icon: CalendarDays },
   { label: 'Employees', href: '/employees', icon: UsersRound },
+  { label: 'Leave Requests', href: '/corrections', icon: ClipboardList },
   { label: 'Reports', href: '/reports', icon: FileText },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];

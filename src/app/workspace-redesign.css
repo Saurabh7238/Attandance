@@ -131,6 +131,70 @@ body {
   border-top-color: #ed6ca5;
 }
 
+.dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+
+.dashboard-stat {
+  display: flex;
+  min-width: 0;
+  min-height: 84px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px;
+  border-top: 3px solid #7958ec;
+}
+
+.dashboard-stat:nth-child(5n + 2) {
+  border-top-color: #12a995;
+}
+
+.dashboard-stat:nth-child(5n + 3) {
+  border-top-color: #f2a53c;
+}
+
+.dashboard-stat:nth-child(5n + 4) {
+  border-top-color: #ed6ca5;
+}
+
+.dashboard-stat:nth-child(5n + 5) {
+  border-top-color: #4787e8;
+}
+
+.dashboard-stat-icon {
+  flex: 0 0 auto;
+}
+
+.dashboard-stat-icon.violet { color: #7047eb; }
+.dashboard-stat-icon.teal { color: #0c9b85; }
+.dashboard-stat-icon.amber { color: #d88919; }
+.dashboard-stat-icon.pink { color: #d94f8c; }
+.dashboard-stat-icon.blue { color: #3474d1; }
+
+.dashboard-stat-value {
+  overflow: hidden;
+  color: #35265e;
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 800;
+  letter-spacing: -.04em;
+  text-overflow: ellipsis;
+}
+
+.dashboard-stats-loading {
+  display: grid;
+  min-height: 84px;
+  place-items: center;
+  margin: 24px 0;
+  border: 1px solid #e9e4f2;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--muted);
+}
+
 .metric {
   color: #35265e;
   letter-spacing: -.04em;
@@ -683,6 +747,36 @@ a:focus-visible {
   .cards,
   .section-grid {
     grid-template-columns: 1fr !important;
+  }
+
+  .dashboard-stats {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    margin: 18px -16px;
+    padding: 3px 16px 13px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dashboard-stat {
+    flex: 0 0 112px;
+    min-height: 78px;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px;
+    scroll-snap-align: start;
+  }
+
+  .dashboard-stat-icon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .dashboard-stat-value {
+    font-size: 19px;
+    line-height: 1;
   }
 
   .content form.card,

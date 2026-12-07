@@ -4,7 +4,7 @@ export const adminLinks = [
   ['Attendance', '/attendance'],
   ['Payroll', '/payroll'],
   ['Reports', '/reports'],
-  ['Corrections', '/corrections'],
+  ['Leave Requests', '/corrections'],
   ['Audit history', '/audit'],
   ['Settings', '/settings'],
   ['Backups', '/backups'],
