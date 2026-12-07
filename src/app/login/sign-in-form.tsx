@@ -1,11 +1,10 @@
 'use client';
 import {FormEvent,useState} from 'react';
-import Link from 'next/link';
 import {signIn} from 'next-auth/react';
 import { notify } from '@/lib/toast';
 
 export function SignInForm(){
- const[destination,setDestination]=useState(''),[busy,setBusy]=useState(false);
+ const[destination,setDestination]=useState(''),[busy,setBusy]=useState(false),[opening,setOpening]=useState(false);
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setBusy(true);const fields=new FormData(e.currentTarget);
   try{
@@ -18,6 +17,6 @@ export function SignInForm(){
    setDestination(next);
   }catch(err){notify(err instanceof Error?err.message:'Unable to sign in.','error');setBusy(false)}
  }
- if(destination)return <section style={{display:'grid',gap:14}}><Link className="button" href={destination}>Continue to your workspace</Link></section>;
+ if(destination)return <section style={{display:'grid',gap:14}}><button type="button" className="button" disabled={opening} onClick={()=>{setOpening(true);window.location.assign(destination)}}>{opening?'Opening your workspace...':'Continue to your workspace'}</button></section>;
  return <form onSubmit={submit} style={{display:'grid',gap:14}}><label className="metric-label">Email or employee ID<input className="input" name="login" required style={{width:'100%',display:'block',marginTop:7}}/></label><label className="metric-label">Password<input className="input" name="password" type="password" required style={{width:'100%',display:'block',marginTop:7}}/></label><button disabled={busy} className="button" style={{marginTop:7}}>{busy?'Signing in...':'Sign in'}</button></form>
 }
