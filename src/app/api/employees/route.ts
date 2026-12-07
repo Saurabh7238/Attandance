@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Employee, AuditLog, Counter } from '@/lib/models';
+import { Employee, AuditLog, Counter, CorrectionRequest } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
 
@@ -49,7 +49,7 @@ export async function PATCH(req:Request){
   const previous={name:employee.name,mobile:employee.mobile,status:employee.status,companyId:employee.companyId,siteName:employee.siteName,dailySalaryPaise:employee.dailySalaryPaise,otRatePaise:employee.otRatePaise};
   const rateChanged=(changes.dailySalaryPaise!==undefined&&changes.dailySalaryPaise!==employee.dailySalaryPaise)||(changes.otRatePaise!==undefined&&changes.otRatePaise!==employee.otRatePaise);
   if(rateChanged){employee.rates=employee.rates||[];const rawEffective=changes.effectiveFrom||new Date();const effectiveFrom=new Date(Date.UTC(rawEffective.getUTCFullYear(),rawEffective.getUTCMonth(),rawEffective.getUTCDate()));if(employee.rates.some((r:any)=>new Date(r.effectiveFrom).getTime()===effectiveFrom.getTime()))return NextResponse.json({error:'A rate already exists for that effective date'},{status:409});employee.rates.push({dailySalaryPaise:changes.dailySalaryPaise??employee.dailySalaryPaise,otRatePaise:changes.otRatePaise??employee.otRatePaise,effectiveFrom});if(changes.dailySalaryPaise!==undefined)employee.dailySalaryPaise=changes.dailySalaryPaise;if(changes.otRatePaise!==undefined)employee.otRatePaise=changes.otRatePaise;}
-  const {dailySalaryPaise,otRatePaise,effectiveFrom,...other}=changes;Object.assign(employee,other);if(other.email==='')employee.email=undefined as any;await employee.save();
+  const {dailySalaryPaise,otRatePaise,effectiveFrom,...other}=changes;Object.assign(employee,other);if(other.email==='')employee.email=undefined as any;await employee.save();if(previous.companyId!==employee.companyId&&employee.companyId)await CorrectionRequest.updateMany({employee:employee._id},{$set:{companyId:employee.companyId}});
   await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated:changes}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
 }
 export async function DELETE(req:Request){const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});const body=z.object({employeeId:z.string().min(1)}).safeParse(await req.json());if(!body.success)return NextResponse.json({error:'employeeId required'},{status:400});await connectDB();const e=await Employee.findOneAndUpdate({employeeId:body.data.employeeId,deletedAt:null},{$set:{status:'Inactive',deletedAt:new Date()}},{new:true}).select('employeeId companyId');if(!e)return NextResponse.json({error:'Employee not found'},{status:404});await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.soft-delete',entity:'Employee',entityId:String(e._id),companyId:e.companyId});return NextResponse.json({deleted:true});}

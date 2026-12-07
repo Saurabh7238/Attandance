@@ -84,7 +84,8 @@ export default function MyAttendance() {
         body: JSON.stringify(request),
       });
       if (!response.ok) {
-        notify('We could not send your request. Check the details and try again.', 'error');
+        const data = await response.json();
+        notify(data.error || 'We could not send your request. Check the details and try again.', 'error');
         return;
       }
       notify(request.requestedStatus === 'Leave' ? 'Your leave request has been sent.' : 'Your attendance request has been sent.');

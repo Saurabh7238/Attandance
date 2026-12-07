@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, AuditLog, CorrectionRequest, Employee } from '@/lib/models';
-import { selectedCompanyId } from '@/lib/companies';
+import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 
 const requestSchema = z.object({
   date: z.coerce.date(),
@@ -16,9 +16,19 @@ export async function GET(req: Request) {
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   await connectDB();
   if (session.user.role === 'admin') {
-    const employees = await Employee.find({ companyId: selectedCompanyId(req) }).select('_id').lean();
-    return NextResponse.json(await CorrectionRequest.find({ employee: { $in: employees.map(employee => employee._id) } })
-      .populate('employee', 'employeeId name')
+    const companyId = selectedCompanyId(req);
+    const [employees, unassignedEmployees] = await Promise.all([
+      Employee.find({ companyId }).select('_id').lean(),
+      Employee.find({ $or: [{ companyId: null }, { companyId: { $exists: false } }] }).select('_id').lean(),
+    ]);
+    return NextResponse.json(await CorrectionRequest.find({
+      $or: [
+        { companyId },
+        { companyId: { $exists: false }, employee: { $in: employees.map(employee => employee._id) } },
+        { companyId: { $exists: false }, employee: { $in: unassignedEmployees.map(employee => employee._id) } },
+      ],
+    })
+      .populate('employee', 'employeeId name siteName companyId')
       .sort({ createdAt: -1 })
       .lean());
   }
@@ -38,6 +48,9 @@ export async function POST(req: Request) {
   await connectDB();
   const employee = await Employee.findById(session.user.id);
   if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isCompanyId(employee.companyId)) {
+    return NextResponse.json({ error: 'Your profile is not assigned to a company yet. Please contact your administrator.' }, { status: 409 });
+  }
   const date = new Date(Date.UTC(parsed.data.date.getUTCFullYear(), parsed.data.date.getUTCMonth(), parsed.data.date.getUTCDate()));
   if (date < new Date(Date.UTC(employee.joiningDate.getUTCFullYear(), employee.joiningDate.getUTCMonth(), employee.joiningDate.getUTCDate()))) {
     return NextResponse.json({ error: 'Date is before your joining date' }, { status: 400 });
@@ -45,6 +58,7 @@ export async function POST(req: Request) {
   const record = await Attendance.findOne({ employee: employee._id, date }).select('status');
   const item = await CorrectionRequest.create({
     employee: employee._id,
+    companyId: employee.companyId,
     date,
     currentStatus: record?.status || 'Not Marked',
     requestedStatus: parsed.data.requestedStatus,
@@ -70,11 +84,19 @@ export async function PATCH(req: Request) {
   }).safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: 'Invalid review' }, { status: 400 });
   await connectDB();
-  const employees = await Employee.find({ companyId: selectedCompanyId(req) }).select('_id').lean();
+  const companyId = selectedCompanyId(req);
+  const [employees, unassignedEmployees] = await Promise.all([
+    Employee.find({ companyId }).select('_id').lean(),
+    Employee.find({ $or: [{ companyId: null }, { companyId: { $exists: false } }] }).select('_id').lean(),
+  ]);
   const correction: any = await CorrectionRequest.findOne({
     _id: parsed.data.id,
-    employee: { $in: employees.map(employee => employee._id) },
-  }).populate('employee', 'employeeId companyId');
+    $or: [
+      { companyId },
+      { companyId: { $exists: false }, employee: { $in: employees.map(employee => employee._id) } },
+      { companyId: { $exists: false }, employee: { $in: unassignedEmployees.map(employee => employee._id) } },
+    ],
+  }).populate('employee', 'employeeId companyId siteName');
   if (!correction || correction.status !== 'Pending') return NextResponse.json({ error: 'Pending request not found' }, { status: 404 });
 
   correction.status = parsed.data.decision;
@@ -91,6 +113,7 @@ export async function PATCH(req: Request) {
       {
         $set: {
           status: correction.requestedStatus,
+          siteName: correction.employee.siteName,
           changedBy: correction.reviewedBy,
           changeReason: `Approved correction: ${correction.reason}`,
           ...(resetHours ? { workplaceHours: 0, otHours: 0 } : {}),
@@ -114,7 +137,7 @@ export async function PATCH(req: Request) {
     action: `attendance-correction.${parsed.data.decision.toLowerCase()}`,
     entity: 'CorrectionRequest',
     entityId: String(correction._id),
-    companyId: correction.employee.companyId,
+    companyId: correction.companyId || correction.employee.companyId,
     changes: { reviewNote: parsed.data.reviewNote },
   });
   return NextResponse.json({ reviewed: true });

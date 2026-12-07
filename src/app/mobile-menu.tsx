@@ -120,24 +120,24 @@ export function MobileMenu() {
       {open && (
         <div className="fixed inset-0 z-[70] lg:hidden">
           <button type="button" className="mobile-menu-overlay absolute inset-0 h-full w-full bg-slate-950/60" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <aside className="mobile-drawer absolute inset-y-0 left-0 z-10 flex w-[min(320px,86vw)] flex-col gap-6 overflow-y-auto bg-slate-900 px-5 pb-8 pt-5 text-white shadow-2xl" role="dialog" aria-modal="true" aria-label={`${isEmployee ? 'Employee' : 'Admin'} menu`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 text-lg font-bold">
+          <aside className="mobile-drawer absolute inset-y-0 left-0 z-10 flex w-[min(320px,86vw)] flex-col gap-6 overflow-x-hidden overflow-y-auto bg-slate-900 px-5 pb-8 pt-5 text-white shadow-2xl" role="dialog" aria-modal="true" aria-label={`${isEmployee ? 'Employee' : 'Admin'} menu`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3 text-lg font-bold">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-pink-400 to-violet-500 text-white">R</span>
                 Rosterly
               </div>
-              {isAdmin && (
-                <label className="grid gap-2 text-sm font-semibold text-slate-100">
-                  Company
-                  <select aria-label="Choose company" className="min-h-12 w-full rounded-xl border border-white/20 bg-slate-800 px-3 text-base text-white" value={companyId} onChange={event => chooseCompany(event.target.value)}>
-                    {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
-                  </select>
-                </label>
-              )}
               <button type="button" className="grid h-12 w-12 place-items-center rounded-xl text-white hover:bg-white/10" aria-label="Close menu" onClick={() => setOpen(false)}>
                 <X size={24} aria-hidden="true" />
               </button>
             </div>
+            {isAdmin && (
+              <label className="grid w-full min-w-0 gap-2 text-sm font-semibold text-slate-100">
+                Company
+                <select aria-label="Choose company" className="min-h-12 w-full min-w-0 rounded-xl border border-white/20 bg-slate-800 px-3 text-base text-white" value={companyId} onChange={event => chooseCompany(event.target.value)}>
+                  {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+                </select>
+              </label>
+            )}
             <nav className="grid gap-2" aria-label={`${isEmployee ? 'Employee' : 'Admin'} navigation`}>
               {items.map(item => {
                 const Icon = item.icon;

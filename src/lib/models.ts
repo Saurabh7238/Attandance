@@ -29,7 +29,7 @@ const SiteSchema = new Schema({
   normalizedName: { type: String, required: true },
 }, { timestamps: true });
 SiteSchema.index({ companyId: 1, normalizedName: 1 }, { unique: true });
-const CorrectionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, date: Date, currentStatus: String, requestedStatus: String, reason: { type: String, required: true }, status: { type: String, enum: ['Pending','Approved','Rejected'], default: 'Pending' }, reviewedBy: String, reviewNote: String, reviewedAt: Date }, { timestamps: true });
+const CorrectionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], index: true }, date: Date, currentStatus: String, requestedStatus: String, reason: { type: String, required: true }, status: { type: String, enum: ['Pending','Approved','Rejected'], default: 'Pending' }, reviewedBy: String, reviewNote: String, reviewedAt: Date }, { timestamps: true });
 const SalaryTransactionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, month: String, kind: { type: String, enum: ['Bonus','Advance','Deduction','Payment'], required: true }, amountPaise: { type: Number, required: true, min: 0 }, date: Date, method: String, remarks: String, createdBy: String }, { timestamps: true });
 const CounterSchema = new Schema({ key: { type: String, unique: true }, value: { type: Number, default: 1000 } });
 const LoginAttemptSchema = new Schema({ key:{type:String,unique:true,required:true},attempts:{type:Number,default:0},windowStartedAt:{type:Date,default:Date.now},blockedUntil:Date,expiresAt:{type:Date,required:true} });
