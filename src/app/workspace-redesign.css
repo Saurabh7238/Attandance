@@ -604,6 +604,122 @@ a:focus-visible {
   font-size: 14px;
 }
 
+.pwa-offline-notice {
+  position: fixed;
+  z-index: 45;
+  bottom: 18px;
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: #76500d;
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 6px 20px #241d3b2b;
+}
+
+.pwa-update-button {
+  position: fixed;
+  z-index: 60;
+  top: 12px;
+  right: 12px;
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 12px;
+  background: #241d3b;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 6px 18px #241d3b30;
+}
+
+.pwa-install-card {
+  position: fixed;
+  z-index: 40;
+  right: 18px;
+  bottom: 18px;
+  width: min(390px, calc(100vw - 28px));
+  padding: 15px;
+  border: 1px solid #e6dcff;
+  border-radius: 17px;
+  background: linear-gradient(135deg, #fff 12%, #faf7ff 72%, #f0fbff);
+  box-shadow: 0 14px 42px #39216d24;
+}
+
+.pwa-install-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pwa-install-icon {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #7047eb, #447ce5);
+  color: #fff;
+}
+
+.pwa-install-copy {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  color: var(--ink);
+}
+
+.pwa-install-copy strong {
+  font-size: 15px;
+}
+
+.pwa-install-copy span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pwa-install-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 11px;
+}
+
+.pwa-install-button {
+  min-width: 100px;
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(105deg, #7047eb, #447ce5);
+  color: #fff;
+  font-weight: 750;
+  box-shadow: 0 5px 13px #7047eb33;
+}
+
+.pwa-install-dismiss {
+  min-width: 54px;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid #e2d9fa;
+  border-radius: 11px;
+  background: #fff;
+  color: #5939c5;
+  font-weight: 700;
+}
+
+.pwa-install-help {
+  margin: 12px 0 0;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: #f0eaff;
+  color: #403668;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 .toast-success {
   border-color: #b7e5cd;
   color: #166942;
@@ -891,6 +1007,12 @@ a:focus-visible {
     margin-left: 52px;
     max-width: calc(100% - 52px);
     text-align: left;
+  }
+
+  .pwa-install-card {
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
   }
 }
 
