@@ -5,7 +5,7 @@ import { CalendarCheck2 } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
 type Employee = { employeeId: string; name: string };
-type Row = { employeeId: string; status: string; workplaceHours: number; otHours?: number; otReason?: string; remarks: string; manualOT?: boolean };
+type Row = { employeeId: string; status: string; workplaceHours: number; otHours?: number; otReason?: string; arrivalTime: string; departureTime: string; employeeConfirmedAt?: string | null; remarks: string; manualOT?: boolean };
 const localDay = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -22,6 +22,8 @@ export default function AttendancePage() {
   const [dirty, setDirty] = useState(false);
   const [sites, setSites] = useState<string[]>([]);
   const [siteName, setSiteName] = useState('');
+  const [shiftStart, setShiftStart] = useState('09:00');
+  const [shiftEnd, setShiftEnd] = useState('18:00');
 
   async function load(day: string, site: string) {
     const employeeResponse = await fetch(`/api/employees?active=1&siteName=${encodeURIComponent(site)}`);
@@ -46,6 +48,9 @@ export default function AttendancePage() {
         status: old?.status || 'Not Marked',
         workplaceHours: old?.workplaceHours || 0,
         otHours: old?.otHours || 0,
+        arrivalTime: old?.arrivalTime || '',
+        departureTime: old?.departureTime || '',
+        employeeConfirmedAt: old?.employeeConfirmedAt || null,
         remarks: old?.remarks || '',
         manualOT: false,
       }];
@@ -75,13 +80,16 @@ export default function AttendancePage() {
       })
       .then(data => {
         setSites(data.sites);
-        setSiteName(current => current || data.sites[0] || '');
+        const requestedSite = new URLSearchParams(window.location.search).get('siteName');
+        setSiteName(current => current || (requestedSite && data.sites.includes(requestedSite) ? requestedSite : data.sites[0]) || '');
       })
       .catch(() => notify('Could not load sites. Attendance site selection is unavailable.', 'error'));
     fetch('/api/settings')
       .then(response => response.ok ? response.json() : null)
       .then(settings => {
-        if (settings?.otThresholdHours) setThreshold(settings.otThresholdHours);
+        if (settings?.otThresholdHours !== undefined) setThreshold(settings.otThresholdHours);
+        if (settings?.shiftStartTime) setShiftStart(settings.shiftStartTime);
+        if (settings?.shiftEndTime) setShiftEnd(settings.shiftEndTime);
       });
   }, []);
 
@@ -124,6 +132,8 @@ export default function AttendancePage() {
       date,
       status: row.status,
       workplaceHours: row.workplaceHours,
+      arrivalTime: row.arrivalTime,
+      departureTime: row.departureTime,
       remarks: row.remarks,
       ...(row.manualOT ? { otHours: Number(row.otHours || 0), otReason: row.otReason } : {}),
     }));
@@ -194,7 +204,7 @@ export default function AttendancePage() {
           <div className="card">
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>WORKPLACE HOURS</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
+                <thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>EMPLOYEE CONFIRMATION</th><th>ARRIVAL</th><th>DEPARTURE</th><th>WORKPLACE HOURS</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
                 <tbody>
                   {visible.map(employee => {
                     const row = rows[employee.employeeId];
@@ -203,6 +213,15 @@ export default function AttendancePage() {
                       <tr key={employee.employeeId}>
                         <td><b>{employee.name}</b><br /><span className="eyebrow">{employee.employeeId}</span></td>
                         <td><select className="input" value={row?.status || 'Not Marked'} onChange={event => change(employee.employeeId, 'status', event.target.value)}>{['Not Marked', 'Present', 'Absent', 'Half Day', 'Leave', 'Weekly Off', 'Holiday'].map(status => <option key={status}>{status}</option>)}</select></td>
+                        <td>{row?.employeeConfirmedAt ? <span className="badge green">Confirmed</span> : <span className="badge amber">Waiting</span>}</td>
+                        <td>
+                          <input className="input" aria-label={`${employee.name} arrival time`} type="time" value={row?.arrivalTime || ''} onChange={event => change(employee.employeeId, 'arrivalTime', event.target.value)} />
+                          {row?.arrivalTime && row.arrivalTime > shiftStart && <small className="block text-rose-700">Late (after {shiftStart})</small>}
+                        </td>
+                        <td>
+                          <input className="input" aria-label={`${employee.name} departure time`} type="time" value={row?.departureTime || ''} onChange={event => change(employee.employeeId, 'departureTime', event.target.value)} />
+                          {row?.departureTime && row.departureTime < shiftEnd && <small className="block text-amber-700">Early (before {shiftEnd})</small>}
+                        </td>
                         <td><input className="input" type="number" min="0" max="24" step=".25" value={row?.workplaceHours || 0} onChange={event => change(employee.employeeId, 'workplaceHours', Number(event.target.value))} /></td>
                         <td>
                           <input className="input" aria-label="Overtime hours correction" type="number" min="0" max="24" step=".25" value={row?.manualOT ? row.otHours : autoOT} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', Number(event.target.value)); }} />

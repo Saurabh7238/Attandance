@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, Employee, Payroll } from '@/lib/models';
 import { selectedCompanyId } from '@/lib/companies';
+import { companySites } from '@/lib/sites';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -20,9 +21,10 @@ export async function GET(req: Request) {
   });
   const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1));
 
-  const [activeEmployees, companyEmployees] = await Promise.all([
-    Employee.find({ companyId, status: 'Active', deletedAt: null }).select('_id').lean(),
+  const [activeEmployees, companyEmployees, sites] = await Promise.all([
+    Employee.find({ companyId, status: 'Active', deletedAt: null }).select('_id siteName').lean(),
     Employee.find({ companyId }).select('_id').lean(),
+    companySites(companyId),
   ]);
   const activeIds = activeEmployees.map(employee => employee._id);
   const companyIds = companyEmployees.map(employee => employee._id);
@@ -41,8 +43,8 @@ export async function GET(req: Request) {
       },
     ]),
     Payroll.find({ month: { $in: keys }, employee: { $in: companyIds } }).select('employee month status totalPaise').lean(),
-    Attendance.find({ employee: { $in: activeIds }, date: { $gte: today, $lt: tomorrow } }).select('status'),
-    Attendance.find({ employee: { $in: activeIds }, date: { $gte: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)), $lt: tomorrow } }).select('status otHours'),
+    Attendance.find({ employee: { $in: activeIds }, date: { $gte: today, $lt: tomorrow } }).select('employee status'),
+    Attendance.find({ employee: { $in: activeIds }, date: { $gte: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)), $lt: tomorrow } }).select('employee status otHours'),
     Payroll.find({ employee: { $in: activeIds }, month, status: { $ne: 'Paid' } }).select('totalPaise').lean(),
   ]);
 
@@ -73,6 +75,23 @@ export async function GET(req: Request) {
     half: todayRows.filter((row: any) => row.status === 'Half Day').length,
     notMarked: Math.max(0, activeEmployees.length - todayRows.filter((row: any) => row.status !== 'Not Marked').length),
   };
+  const siteSummary = sites.map(site => {
+    const employeesAtSite = activeEmployees.filter((employee: any) => employee.siteName === site);
+    const idsAtSite = new Set(employeesAtSite.map((employee: any) => String(employee._id)));
+    const rowsAtSite = todayRows.filter((row: any) => idsAtSite.has(String(row.employee)));
+    const monthAtSite = monthRows.filter((row: any) => idsAtSite.has(String(row.employee)));
+    const marked = new Set(rowsAtSite.filter((row: any) => row.status !== 'Not Marked').map((row: any) => String(row.employee)));
+    return {
+      site,
+      employees: employeesAtSite.length,
+      present: rowsAtSite.filter((row: any) => row.status === 'Present').length,
+      absent: rowsAtSite.filter((row: any) => row.status === 'Absent').length,
+      half: rowsAtSite.filter((row: any) => row.status === 'Half Day').length,
+      notMarked: Math.max(0, employeesAtSite.length - marked.size),
+      monthlyOT: monthAtSite.reduce((total: number, row: any) => total + (row.otHours || 0), 0),
+    };
+  });
+  const unassignedSiteEmployees = activeEmployees.filter((employee: any) => !employee.siteName).length;
 
   return NextResponse.json({
     companyId,
@@ -81,6 +100,8 @@ export async function GET(req: Request) {
     monthlyOT: currentMonthTrend.otHours,
     payablePaise: pending.reduce((total: number, payroll: any) => total + (payroll.totalPaise || 0), 0),
     pendingPayroll: pending.length,
+    siteSummary,
+    unassignedSiteEmployees,
     trend,
   });
 }

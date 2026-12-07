@@ -91,13 +91,15 @@ export async function GET(req: Request) {
       session.user.role === 'admin' ? row.employee?.name : '',
       session.user.role === 'admin' ? row.siteName || row.employee?.siteName || '' : '',
       new Date(row.date).toISOString().slice(0, 10),
+      session.user.role === 'admin' ? row.arrivalTime || '' : '',
+      session.user.role === 'admin' ? row.departureTime || '' : '',
       row.status,
       row.workplaceHours || 0,
       (row.otHours || 0).toFixed(2),
     ]);
     autoTable(doc, {
       startY: 30,
-      head: [['Employee ID', 'Employee', 'Site', 'Date', 'Status', 'Workplace hours', 'OT hours']],
+      head: [['Employee ID', 'Employee', 'Site', 'Date', 'Arrival', 'Departure', 'Status', 'Workplace hours', 'OT hours']],
       body,
       styles: { fontSize: 8 },
     });

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
 
-type RecordRow = { date: string; status: string; workplaceHours: number; otHours: number; remarks: string };
+type RecordRow = { date: string; status: string; workplaceHours: number; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null };
 type Profile = { employeeId?: string; name?: string } | null;
 type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
 type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; status: string };
@@ -24,6 +24,7 @@ export default function MyAttendance() {
   const [profile, setProfile] = useState<Profile>(null);
   const [requests, setRequests] = useState<CorrectionRequest[]>([]);
   const [form, setForm] = useState(false);
+  const [confirmingDate, setConfirmingDate] = useState('');
   const [request, setRequest] = useState<RequestDraft>({ date: '', requestedStatus: 'Present', reason: '' });
 
   useEffect(() => {
@@ -94,6 +95,30 @@ export default function MyAttendance() {
       fetch('/api/corrections').then(result => result.ok ? result.json() : []).then(setRequests);
     } catch {
       notify('We could not connect. Your request was not sent.', 'error');
+    }
+  }
+
+  async function confirmAttendance(date: string) {
+    setConfirmingDate(date);
+    try {
+      const response = await fetch('/api/attendance/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        notify(data.error || 'Attendance could not be confirmed.', 'error');
+        return;
+      }
+      setRows(current => current.map(row => row.date.slice(0, 10) === date
+        ? { ...row, employeeConfirmedAt: data.confirmedAt || new Date().toISOString() }
+        : row));
+      notify(data.alreadyConfirmed ? 'Your attendance was already confirmed.' : 'Attendance confirmed.');
+    } catch {
+      notify('Could not reach the server. Attendance was not confirmed.', 'error');
+    } finally {
+      setConfirmingDate('');
     }
   }
 
@@ -189,7 +214,14 @@ export default function MyAttendance() {
             {rows.slice(-7).reverse().map(row => (
               <div className="row" key={row.date}>
                 <span>{new Date(row.date).toLocaleDateString()} · {row.status}</span>
-                <span>{row.workplaceHours} h at work · {row.otHours} h overtime</span>
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  <span>{row.workplaceHours} h at work · {row.otHours} h overtime{row.arrivalTime ? ` · Arrived ${row.arrivalTime}` : ''}{row.departureTime ? ` · Left ${row.departureTime}` : ''}</span>
+                  {row.employeeConfirmedAt
+                    ? <span className="badge green">Confirmed</span>
+                    : row.status !== 'Not Marked' && row.date.slice(0, 10) <= new Date().toISOString().slice(0, 10)
+                      ? <button className="button secondary" disabled={confirmingDate === row.date.slice(0, 10)} onClick={() => void confirmAttendance(row.date.slice(0, 10))}>{confirmingDate === row.date.slice(0, 10) ? 'Confirming…' : 'Confirm attendance'}</button>
+                      : null}
+                </span>
               </div>
             ))}
             {!rows.length && <p className="eyebrow">No saved records for this month.</p>}

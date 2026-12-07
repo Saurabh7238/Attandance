@@ -15,6 +15,7 @@ const AttendanceSchema = new Schema({
   employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true, index: true },
   siteName: { type: String, trim: true, index: true },
   date: { type: Date, required: true }, status: { type: String, enum: ['Present','Absent','Half Day','Leave','Weekly Off','Holiday','Not Marked'], required: true },
+  arrivalTime: String, departureTime: String, employeeConfirmedAt: Date,
   workplaceHours: { type: Number, min: 0, default: 0 }, otHours: { type: Number, min: 0, default: 0 }, remarks: String,
   changedBy: String, changeReason: String, history: [{ status: String, workplaceHours: Number, otHours: Number, changedBy: String, changedAt: Date, reason: String }]
 }, { timestamps: true });

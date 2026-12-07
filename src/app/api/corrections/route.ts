@@ -114,6 +114,7 @@ export async function PATCH(req: Request) {
         $set: {
           status: correction.requestedStatus,
           siteName: correction.employee.siteName,
+          employeeConfirmedAt: null,
           changedBy: correction.reviewedBy,
           changeReason: `Approved correction: ${correction.reason}`,
           ...(resetHours ? { workplaceHours: 0, otHours: 0 } : {}),

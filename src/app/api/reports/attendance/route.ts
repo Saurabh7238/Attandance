@@ -53,6 +53,8 @@ export async function GET(req: Request) {
     { header: 'Employee name', key: 'name', width: 24 },
     { header: 'Site', key: 'site', width: 22 },
     { header: 'Date', key: 'date', width: 16 },
+    { header: 'Arrival', key: 'arrival', width: 12 },
+    { header: 'Departure', key: 'departure', width: 12 },
     { header: 'Status', key: 'status', width: 18 },
     { header: 'Workplace hours', key: 'hours', width: 18 },
     { header: 'OT hours', key: 'ot', width: 14 },
@@ -64,6 +66,8 @@ export async function GET(req: Request) {
       name: session.user.role === 'admin' ? row.employee?.name : '',
       site: session.user.role === 'admin' ? row.siteName || row.employee?.siteName || '' : '',
       date: new Date(row.date).toISOString().slice(0, 10),
+      arrival: session.user.role === 'admin' ? row.arrivalTime || '' : '',
+      departure: session.user.role === 'admin' ? row.departureTime || '' : '',
       status: row.status,
       hours: row.workplaceHours,
       ot: row.otHours,
@@ -72,7 +76,7 @@ export async function GET(req: Request) {
   }
   sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
-  sheet.autoFilter = 'A1:H1';
+  sheet.autoFilter = 'A1:J1';
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const suffix = siteName ? `-${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';

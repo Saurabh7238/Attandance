@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+
+import { useEffect, useMemo, useState } from 'react';
 import { PageNavigation } from '../page-navigation';
 import { notify } from '@/lib/toast';
 import { companies } from '@/lib/companies';
@@ -15,8 +16,15 @@ type RequestRow = {
   employee?: { employeeId?: string; name?: string; siteName?: string; companyId?: string };
 };
 
+const monthNow = () => new Date().toISOString().slice(0, 7);
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 export default function Corrections() {
   const [rows, setRows] = useState<RequestRow[]>([]);
+  const [sites, setSites] = useState<string[]>([]);
+  const [siteName, setSiteName] = useState('');
+  const [month, setMonth] = useState(monthNow());
+  const [selectedDate, setSelectedDate] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function load() {
@@ -38,8 +46,41 @@ export default function Corrections() {
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => void load(), 15000);
+    fetch('/api/sites')
+      .then(async response => {
+        if (!response.ok) throw new Error('Sites could not be loaded.');
+        return response.json();
+      })
+      .then(data => setSites(data.sites))
+      .catch(() => notify('Site filters could not be loaded.', 'error'));
     return () => window.clearInterval(timer);
   }, []);
+
+  const monthRows = useMemo(() => rows.filter(row =>
+    row.date.slice(0, 7) === month && (!siteName || row.employee?.siteName === siteName),
+  ), [rows, month, siteName]);
+  const requestsByDate = useMemo(() => {
+    const groups = new Map<string, RequestRow[]>();
+    for (const row of monthRows) {
+      const key = row.date.slice(0, 10);
+      groups.set(key, [...(groups.get(key) || []), row]);
+    }
+    return groups;
+  }, [monthRows]);
+  const calendar = useMemo(() => {
+    const [year, selectedMonth] = month.split('-').map(Number);
+    const count = new Date(year, selectedMonth, 0).getDate();
+    const offset = new Date(year, selectedMonth - 1, 1).getDay();
+    return [
+      ...Array.from({ length: offset }, (_, index) => ({ key: `empty-${index}`, date: '', day: 0 })),
+      ...Array.from({ length: count }, (_, index) => {
+        const day = index + 1;
+        return { key: `${month}-${String(day).padStart(2, '0')}`, date: `${month}-${String(day).padStart(2, '0')}`, day };
+      }),
+    ];
+  }, [month]);
+  const selectedRows = selectedDate ? requestsByDate.get(selectedDate) || [] : [];
+  const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
   async function decide(id: string, decision: 'Approved' | 'Rejected') {
     const note = decision === 'Rejected' ? prompt('Reason for rejecting this request?') || 'Please contact your administrator.' : '';
@@ -70,38 +111,76 @@ export default function Corrections() {
           {loading ? 'Refreshing…' : 'Refresh requests'}
         </button>
       </div>
-      <p className="eyebrow" style={{ marginBottom: 22 }}>Requests refresh automatically every 15 seconds. Unassigned employees&apos; requests are shown as Unassigned.</p>
+      <p className="eyebrow" style={{ marginBottom: 18 }}>Requests refresh automatically every 15 seconds.</p>
+      <div className="toolbar">
+        <label className="metric-label">Month
+          <input className="input" type="month" value={month} onChange={event => { setMonth(event.target.value); setSelectedDate(''); }} />
+        </label>
+        <label className="metric-label">Site
+          <select className="input" value={siteName} onChange={event => { setSiteName(event.target.value); setSelectedDate(''); }}>
+            <option value="">All sites</option>
+            {sites.map(site => <option key={site} value={site}>{site}</option>)}
+          </select>
+        </label>
+      </div>
+
       <section className="card">
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr><th>EMPLOYEE</th><th>COMPANY</th><th>SITE</th><th>DATE</th><th>CURRENT</th><th>REQUESTED</th><th>REASON</th><th>STATUS</th><th>REVIEW</th></tr>
-            </thead>
-            <tbody>
-              {rows.map(row => {
-                const companyId = row.companyId || row.employee?.companyId;
-                const company = companies.find(item => item.id === companyId)?.name || 'Unassigned';
-                return (
-                  <tr key={row._id}>
-                    <td>{row.employee?.name || 'Employee'} ({row.employee?.employeeId || '—'})</td>
-                    <td>{company}</td>
-                    <td>{row.employee?.siteName || 'Unassigned'}</td>
-                    <td>{new Date(row.date).toLocaleDateString()}</td>
-                    <td>{row.currentStatus}</td>
-                    <td>{row.requestedStatus}</td>
-                    <td>{row.reason}</td>
-                    <td>{row.status}</td>
-                    <td>{row.status === 'Pending' && <>
-                      <button className="button" onClick={() => void decide(row._id, 'Approved')}>Approve</button>{' '}
-                      <button className="button secondary" onClick={() => void decide(row._id, 'Rejected')}>Reject</button>
-                    </>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!rows.length && <p style={{ padding: 25 }}>{loading ? 'Loading requests…' : 'No leave or attendance requests yet.'}</p>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="section-title !mb-0">{monthLabel} request calendar</h2>
+          <span className="badge">{monthRows.length} requests</span>
         </div>
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+          {weekdays.map(day => <div key={day} className="py-2 text-center text-xs font-semibold text-slate-500">{day}</div>)}
+          {calendar.map(cell => !cell.day ? <div key={cell.key} /> : (
+            <button
+              key={cell.key}
+              type="button"
+              onClick={() => setSelectedDate(cell.date === selectedDate ? '' : cell.date)}
+              className={`min-h-[64px] rounded-xl border p-1 text-center sm:min-h-[76px] ${
+                selectedDate === cell.date ? 'border-violet-500 bg-violet-100' : 'border-slate-100 bg-slate-50'
+              }`}
+              aria-pressed={selectedDate === cell.date}
+            >
+              <span className="block text-sm font-semibold text-slate-800">{cell.day}</span>
+              {(requestsByDate.get(cell.date)?.length || 0) > 0 && (
+                <span className="mt-1 inline-block rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-bold text-pink-800">
+                  {requestsByDate.get(cell.date)?.length} request{requestsByDate.get(cell.date)?.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card" style={{ marginTop: 18 }}>
+        <h2 className="section-title">{selectedDate ? `Requests for ${new Date(`${selectedDate}T00:00:00`).toLocaleDateString()}` : 'Requests this month'}</h2>
+        {(selectedDate ? selectedRows : monthRows).length ? (
+          <div className="grid gap-3">
+            {(selectedDate ? selectedRows : monthRows).map(row => {
+              const companyId = row.companyId || row.employee?.companyId;
+              const company = companies.find(item => item.id === companyId)?.name || 'Unassigned';
+              return (
+                <article className="rounded-xl border border-slate-100 p-4" key={row._id}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="grid gap-1">
+                      <strong>{row.employee?.name || 'Employee'} ({row.employee?.employeeId || '—'})</strong>
+                      <span className="text-sm text-slate-600">{company} · {row.employee?.siteName || 'Unassigned site'}</span>
+                      <span className="text-sm">{row.currentStatus} → <b>{row.requestedStatus}</b></span>
+                      <span className="text-sm text-slate-600">Reason: {row.reason}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="badge">{row.status}</span>
+                      {row.status === 'Pending' && <>
+                        <button className="button" onClick={() => void decide(row._id, 'Approved')}>Approve</button>
+                        <button className="button secondary" onClick={() => void decide(row._id, 'Rejected')}>Reject</button>
+                      </>}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : <p className="eyebrow">{selectedDate ? 'No requests for this day.' : 'No requests for this month.'}</p>}
       </section>
     </main>
   );

@@ -13,6 +13,8 @@ const schema = z.object({
   dutyHours: z.number().min(1).max(24),
   lunchHours: z.number().min(0).max(5),
   otThresholdHours: z.number().min(0).max(24),
+  shiftStartTime: z.string().regex(/^\d{2}:\d{2}$/).default('09:00'),
+  shiftEndTime: z.string().regex(/^\d{2}:\d{2}$/).default('18:00'),
   weeklyOffDays: z.array(z.number().int().min(0).max(6)).max(7),
   paidLeave: z.boolean(),
   paidHoliday: z.boolean(),
@@ -29,6 +31,8 @@ function defaultSettings(companyId: ReturnType<typeof selectedCompanyId>) {
     dutyHours: 8,
     lunchHours: 1,
     otThresholdHours: 9,
+    shiftStartTime: '09:00',
+    shiftEndTime: '18:00',
     weeklyOffDays: [0],
     paidLeave: false,
     paidHoliday: false,
@@ -64,7 +68,7 @@ export async function PATCH(req: Request) {
   );
   await Setting.findOneAndUpdate(
     { key: companySettingKey('attendancePolicy', companyId) },
-    { $set: { value: { otThresholdHours: parsed.data.otThresholdHours, dutyHours: parsed.data.dutyHours, lunchHours: parsed.data.lunchHours } } },
+    { $set: { value: { otThresholdHours: parsed.data.otThresholdHours, dutyHours: parsed.data.dutyHours, lunchHours: parsed.data.lunchHours, shiftStartTime: parsed.data.shiftStartTime, shiftEndTime: parsed.data.shiftEndTime } } },
     { upsert: true },
   );
   await AuditLog.create({ actor: session.user.email || session.user.id, action: 'settings.update', entity: 'Setting', companyId, changes: parsed.data });

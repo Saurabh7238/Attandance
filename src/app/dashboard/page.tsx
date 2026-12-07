@@ -11,6 +11,8 @@ type DashboardData = {
   notMarked: number;
   absent: number;
   half: number;
+  siteSummary: { site: string; employees: number; present: number; absent: number; half: number; notMarked: number; monthlyOT: number }[];
+  unassignedSiteEmployees: number;
 };
 
 type Profile = { name?: string; email?: string } | null;
@@ -70,6 +72,35 @@ export default function Dashboard() {
             </section>
           ) : (
             <div className="dashboard-stats-loading" role="status">Loading today&apos;s summary…</div>
+          )}
+          {data && (
+            <section className="card" style={{ marginBottom: 20 }}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="section-title !mb-1">Site attendance and reminders</h2>
+                  <p className="eyebrow !m-0">Sites with unmarked attendance are highlighted for today.</p>
+                </div>
+                <Link className="button secondary" href="/attendance">Open attendance</Link>
+              </div>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>SITE</th><th>EMPLOYEES</th><th>PRESENT</th><th>ABSENT</th><th>HALF DAY</th><th>NOT MARKED</th><th>MONTHLY OT</th><th>ATTENDANCE</th></tr></thead>
+                  <tbody>
+                    {data.siteSummary.map(site => (
+                      <tr key={site.site}>
+                        <td><b>{site.site}</b></td><td>{site.employees}</td><td>{site.present}</td><td>{site.absent}</td>
+                        <td>{site.half}</td><td>{site.notMarked}</td><td>{site.monthlyOT.toFixed(2)} h</td>
+                        <td><Link className={`badge ${site.notMarked ? 'amber' : 'green'}`} href={`/attendance?siteName=${encodeURIComponent(site.site)}`}>
+                          {site.notMarked ? `Mark ${site.notMarked} employees` : 'Marked'}
+                        </Link></td>
+                      </tr>
+                    ))}
+                    {!data.siteSummary.length && <tr><td colSpan={8}>No sites configured for this company.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              {data.unassignedSiteEmployees > 0 && <p className="eyebrow">Assign a site to {data.unassignedSiteEmployees} active employee{data.unassignedSiteEmployees === 1 ? '' : 's'} to include them in site reminders.</p>}
+            </section>
           )}
           <div className="grid section-grid">
             <article className="card">
