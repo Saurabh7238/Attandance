@@ -25,33 +25,26 @@ type TrendRow = {
 
 const shortMonth = (value: string) => value.slice(5);
 
-export function DashboardCharts({ data }: { data: TrendRow[] }) {
-  return (
-    <div className="grid" style={{ marginTop: 18 }}>
-      <article className="card">
-        <h2 className="section-title">Attendance trend</h2>
-        <div style={{ height: 260 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="month" tickFormatter={shortMonth} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="present" name="Present" fill="#12a995" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="absent" name="Absent" fill="#ed6c89" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="half" name="Half day" fill="#f2a53c" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </article>
-    </div>
-  );
-}
-
 export function ReportsCharts({ data }: { data: TrendRow[] }) {
   return (
     <div className="grid section-grid reports-charts">
+     <article className="card">
+       <h2 className="section-title">Attendance trend</h2>
+       <div style={{ height: 260 }}>
+         <ResponsiveContainer width="100%" height="100%">
+           <BarChart data={data}>
+             <CartesianGrid strokeDasharray="3 3" vertical={false} />
+             <XAxis dataKey="month" tickFormatter={shortMonth} />
+             <YAxis allowDecimals={false} />
+             <Tooltip />
+             <Legend />
+             <Bar dataKey="present" name="Present" fill="#12a995" radius={[4, 4, 0, 0]} />
+             <Bar dataKey="absent" name="Absent" fill="#ed6c89" radius={[4, 4, 0, 0]} />
+             <Bar dataKey="half" name="Half day" fill="#f2a53c" radius={[4, 4, 0, 0]} />
+           </BarChart>
+         </ResponsiveContainer>
+       </div>
+     </article>
       <article className="card">
         <h2 className="section-title">Overtime hours</h2>
         <div style={{ height: 260 }}>

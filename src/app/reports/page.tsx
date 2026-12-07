@@ -28,7 +28,7 @@ export default function Reports() {
         return response.json();
       })
       .then(data => setTrend(data.trend as TrendRow[]))
-      .catch(() => notify('We could not load the overtime and payroll charts.', 'error'))
+      .catch(() => notify('We could not load the attendance, overtime, and payroll charts.', 'error'))
       .finally(() => setLoadingTrend(false));
   }, []);
 
@@ -43,7 +43,7 @@ export default function Reports() {
     <main className="content">
       <PageNavigation role="admin" active="/reports" />
       <h1 className="title" style={{ margin: '14px 0 5px' }}>Reports and exports</h1>
-      <p className="eyebrow">Review overtime and payroll trends, or download reports.</p>
+      <p className="eyebrow">Review attendance, overtime, and payroll trends, or download reports.</p>
       <div className="toolbar">
         <label className="metric-label">Month
           <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
