@@ -16,6 +16,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { companies, defaultCompanyId, isCompanyId, type CompanyId } from '@/lib/companies';
 
 type MenuItem = { label: string; href: string; icon: LucideIcon };
 
@@ -44,6 +45,19 @@ export function MobileMenu() {
   const items = isEmployee ? employeeItems : adminItems;
   const [open, setOpen] = useState(false);
   const [activeHref, setActiveHref] = useState<string | null>(null);
+  const [companyId, setCompanyId] = useState<CompanyId>(defaultCompanyId);
+
+  useEffect(() => {
+    const stored = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('rosterly-company='))?.slice('rosterly-company='.length);
+    if (stored) {
+      try {
+        const decoded = decodeURIComponent(stored);
+        if (isCompanyId(decoded)) setCompanyId(decoded);
+      } catch {
+        setCompanyId(defaultCompanyId);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     setOpen(false);
@@ -77,8 +91,23 @@ export function MobileMenu() {
     if (item.label === 'Leave') window.dispatchEvent(new Event('rosterly:open-leave-request'));
   }
 
+  function chooseCompany(value: string) {
+    if (!isCompanyId(value)) return;
+    document.cookie = `rosterly-company=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    setCompanyId(value);
+    window.location.reload();
+  }
+
   return (
     <>
+      {isAdmin && (
+        <label className="fixed right-36 top-3 z-40 hidden items-center gap-2 rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm lg:flex">
+          <span>Company</span>
+          <select aria-label="Choose company" className="max-w-52 bg-transparent font-semibold outline-none" value={companyId} onChange={event => chooseCompany(event.target.value)}>
+            {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+          </select>
+        </label>
+      )}
       <button
         type="button"
         className="fixed left-3 top-2 z-[80] grid h-12 w-12 place-items-center rounded-xl border border-violet-200 bg-white text-violet-950 shadow-md lg:hidden"
@@ -97,6 +126,14 @@ export function MobileMenu() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-pink-400 to-violet-500 text-white">R</span>
                 Rosterly
               </div>
+              {isAdmin && (
+                <label className="grid gap-2 text-sm font-semibold text-slate-100">
+                  Company
+                  <select aria-label="Choose company" className="min-h-12 w-full rounded-xl border border-white/20 bg-slate-800 px-3 text-base text-white" value={companyId} onChange={event => chooseCompany(event.target.value)}>
+                    {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+                  </select>
+                </label>
+              )}
               <button type="button" className="grid h-12 w-12 place-items-center rounded-xl text-white hover:bg-white/10" aria-label="Close menu" onClick={() => setOpen(false)}>
                 <X size={24} aria-hidden="true" />
               </button>

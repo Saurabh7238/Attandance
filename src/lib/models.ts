@@ -3,6 +3,7 @@ import mongoose, { Schema, models, model } from 'mongoose';
 const EmployeeSchema = new Schema({
   employeeId: { type: String, required: true, unique: true, immutable: true, index: true },
   sequence: { type: Number, required: true, unique: true },
+  companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], index: true },
   name: { type: String, required: true, trim: true }, mobile: { type: String, required: true },
   email: { type: String, lowercase: true, trim: true }, designation: String, photoUrl: String,
   joiningDate: { type: Date, required: true }, leavingDate: Date,
@@ -27,7 +28,7 @@ const CounterSchema = new Schema({ key: { type: String, unique: true }, value: {
 const LoginAttemptSchema = new Schema({ key:{type:String,unique:true,required:true},attempts:{type:Number,default:0},windowStartedAt:{type:Date,default:Date.now},blockedUntil:Date,expiresAt:{type:Date,required:true} });
 LoginAttemptSchema.index({expiresAt:1},{expireAfterSeconds:0});
 const BackupSchema = new Schema({filename:String,collections:[String],sha256:String,sizeBytes:Number,createdBy:String},{timestamps:true});
-const AuditSchema = new Schema({ actor: String, action: String, entity: String, entityId: String, changes: Schema.Types.Mixed }, { timestamps: true });
+const AuditSchema = new Schema({ actor: String, action: String, entity: String, entityId: String, companyId: { type: String, index: true }, changes: Schema.Types.Mixed }, { timestamps: true });
 export const Employee = models.Employee || model('Employee', EmployeeSchema);
 export const Attendance = models.Attendance || model('Attendance', AttendanceSchema);
 export const Admin = models.Admin || model('Admin', AdminSchema);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee, Payroll, SalaryTransaction, AuditLog } from '@/lib/models';
+import { selectedCompanyId } from '@/lib/companies';
 
 const input = z.object({
   employeeId: z.string().min(1), month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -16,7 +17,8 @@ export async function GET(req: Request) {
   const month = new URL(req.url).searchParams.get('month');
   if (!month || !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
   await connectDB();
-  const rows = await SalaryTransaction.find({ month }).populate('employee','employeeId name').sort({ createdAt: -1 }).lean();
+  const companyEmployees = await Employee.find({ companyId: selectedCompanyId(req) }).select('_id').lean();
+  const rows = await SalaryTransaction.find({ month, employee: { $in: companyEmployees.map(employee => employee._id) } }).populate('employee','employeeId name').sort({ createdAt: -1 }).lean();
   return NextResponse.json(rows);
 }
 
@@ -25,9 +27,10 @@ export async function POST(req: Request) {
   if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const parsed = input.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: 'Invalid transaction', details: parsed.error.flatten() }, { status: 400 });
+  const companyId = selectedCompanyId(req);
   await connectDB();
-  const employee = await Employee.findOne({ employeeId: parsed.data.employeeId, deletedAt: null });
-  if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+  const employee = await Employee.findOne({ employeeId: parsed.data.employeeId, companyId, deletedAt: null });
+  if (!employee) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
   const payroll = await Payroll.findOne({ employee: employee._id, month: parsed.data.month });
   if (parsed.data.kind === 'Payment' && (!payroll || !payroll.finalizedAt)) return NextResponse.json({ error: 'Finalize payroll before recording a payment' }, { status: 409 });
   if (payroll?.finalizedAt && parsed.data.kind !== 'Payment') return NextResponse.json({ error: 'Reopen finalized payroll before changing salary adjustments' }, { status: 409 });
@@ -41,6 +44,6 @@ export async function POST(req: Request) {
     payroll.status = paid[0]?.total >= payroll.totalPaise ? 'Paid' : 'Partially Paid';
     await payroll.save();
   }
-  await AuditLog.create({ actor: session.user.email || session.user.id, action: 'salary-transaction.create', entity: 'SalaryTransaction', entityId: String(transaction._id), changes: { ...parsed.data, employeeId: employee.employeeId } });
+  await AuditLog.create({ actor: session.user.email || session.user.id, action: 'salary-transaction.create', entity: 'SalaryTransaction', entityId: String(transaction._id), companyId, changes: { ...parsed.data, employeeId: employee.employeeId } });
   return NextResponse.json({ created: true, id: String(transaction._id) }, { status: 201 });
 }

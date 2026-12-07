@@ -5,13 +5,18 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee, AuditLog, Counter } from '@/lib/models';
+import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 
-const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative(), otRatePaise: z.number().int().nonnegative() });
+const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), companyId: z.string().refine(isCompanyId, 'Choose a company'), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative(), otRatePaise: z.number().int().nonnegative() });
 export async function GET(req:Request) {
   const session = await auth(); if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   await connectDB();
   const activeOnly=new URL(req.url).searchParams.get('active')==='1';
-  const employees = await Employee.find({ deletedAt: null, ...(activeOnly?{status:'Active'}:{}) }).select('-passwordHash').sort({ sequence: 1 }).lean();
+  const companyId = selectedCompanyId(req);
+  const employees = await Employee.find({
+    deletedAt: null,
+    ...(activeOnly ? { status: 'Active', companyId } : { $or: [{ companyId }, { companyId: null }] }),
+  }).select('-passwordHash').sort({ sequence: 1 }).lean();
   return NextResponse.json(employees);
 }
 export async function POST(req: Request) {
@@ -25,19 +30,19 @@ export async function POST(req: Request) {
   const password = randomBytes(12).toString('base64url');
   const { name, mobile, joiningDate, dailySalaryPaise, otRatePaise } = parsed.data;
   const employee = await Employee.create({ ...parsed.data, email: parsed.data.email || undefined, sequence, employeeId: `EMP-${sequence}`, passwordHash: await bcrypt.hash(password, 12), rates: [{ dailySalaryPaise, otRatePaise, effectiveFrom: joiningDate }] });
-  await AuditLog.create({ actor: session.user.email || session.user.id, action: 'employee.create', entity: 'Employee', entityId: String(employee._id) });
-  return NextResponse.json({ employee: { employeeId: employee.employeeId, name, mobile, joiningDate, status: employee.status }, credentials: { employeeId: employee.employeeId, password } }, { status: 201 });
+  await AuditLog.create({ actor: session.user.email || session.user.id, action: 'employee.create', entity: 'Employee', entityId: String(employee._id), companyId: employee.companyId });
+  return NextResponse.json({ employee: { employeeId: employee.employeeId, name, mobile, joiningDate, status: employee.status, companyId: employee.companyId }, credentials: { employeeId: employee.employeeId, password } }, { status: 201 });
 }
 
-const updateForm = z.object({ employeeId:z.string().min(1), name:z.string().trim().min(1).max(120).optional(), mobile:z.string().trim().min(7).max(20).optional(), email:z.string().email().optional().or(z.literal('')), designation:z.string().max(80).optional(), joiningDate:z.coerce.date().optional(), leavingDate:z.coerce.date().optional().nullable(), dailySalaryPaise:z.number().int().nonnegative().optional(), otRatePaise:z.number().int().nonnegative().optional(), effectiveFrom:z.coerce.date().optional(), status:z.enum(['Active','Inactive']).optional() });
+const updateForm = z.object({ employeeId:z.string().min(1), name:z.string().trim().min(1).max(120).optional(), mobile:z.string().trim().min(7).max(20).optional(), email:z.string().email().optional().or(z.literal('')), designation:z.string().max(80).optional(), companyId:z.string().refine(isCompanyId, 'Choose a company').optional(), joiningDate:z.coerce.date().optional(), leavingDate:z.coerce.date().optional().nullable(), dailySalaryPaise:z.number().int().nonnegative().optional(), otRatePaise:z.number().int().nonnegative().optional(), effectiveFrom:z.coerce.date().optional(), status:z.enum(['Active','Inactive']).optional() });
 export async function PATCH(req:Request){
   const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});
   const parsed=updateForm.safeParse(await req.json());if(!parsed.success)return NextResponse.json({error:'Invalid employee update',details:parsed.error.flatten()},{status:400});
   await connectDB();const {employeeId,...changes}=parsed.data;const employee=await Employee.findOne({employeeId,deletedAt:null});if(!employee)return NextResponse.json({error:'Employee not found'},{status:404});
-  const previous={name:employee.name,mobile:employee.mobile,status:employee.status,dailySalaryPaise:employee.dailySalaryPaise,otRatePaise:employee.otRatePaise};
+  const previous={name:employee.name,mobile:employee.mobile,status:employee.status,companyId:employee.companyId,dailySalaryPaise:employee.dailySalaryPaise,otRatePaise:employee.otRatePaise};
   const rateChanged=(changes.dailySalaryPaise!==undefined&&changes.dailySalaryPaise!==employee.dailySalaryPaise)||(changes.otRatePaise!==undefined&&changes.otRatePaise!==employee.otRatePaise);
   if(rateChanged){employee.rates=employee.rates||[];const rawEffective=changes.effectiveFrom||new Date();const effectiveFrom=new Date(Date.UTC(rawEffective.getUTCFullYear(),rawEffective.getUTCMonth(),rawEffective.getUTCDate()));if(employee.rates.some((r:any)=>new Date(r.effectiveFrom).getTime()===effectiveFrom.getTime()))return NextResponse.json({error:'A rate already exists for that effective date'},{status:409});employee.rates.push({dailySalaryPaise:changes.dailySalaryPaise??employee.dailySalaryPaise,otRatePaise:changes.otRatePaise??employee.otRatePaise,effectiveFrom});if(changes.dailySalaryPaise!==undefined)employee.dailySalaryPaise=changes.dailySalaryPaise;if(changes.otRatePaise!==undefined)employee.otRatePaise=changes.otRatePaise;}
   const {dailySalaryPaise,otRatePaise,effectiveFrom,...other}=changes;Object.assign(employee,other);if(other.email==='')employee.email=undefined as any;await employee.save();
-  await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),changes:{previous,updated:changes}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
+  await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated:changes}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
 }
-export async function DELETE(req:Request){const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});const body=z.object({employeeId:z.string().min(1)}).safeParse(await req.json());if(!body.success)return NextResponse.json({error:'employeeId required'},{status:400});await connectDB();const e=await Employee.findOneAndUpdate({employeeId:body.data.employeeId,deletedAt:null},{$set:{status:'Inactive',deletedAt:new Date()}},{new:true}).select('employeeId');if(!e)return NextResponse.json({error:'Employee not found'},{status:404});await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.soft-delete',entity:'Employee',entityId:String(e._id)});return NextResponse.json({deleted:true});}
+export async function DELETE(req:Request){const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});const body=z.object({employeeId:z.string().min(1)}).safeParse(await req.json());if(!body.success)return NextResponse.json({error:'employeeId required'},{status:400});await connectDB();const e=await Employee.findOneAndUpdate({employeeId:body.data.employeeId,deletedAt:null},{$set:{status:'Inactive',deletedAt:new Date()}},{new:true}).select('employeeId companyId');if(!e)return NextResponse.json({error:'Employee not found'},{status:404});await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.soft-delete',entity:'Employee',entityId:String(e._id),companyId:e.companyId});return NextResponse.json({deleted:true});}
