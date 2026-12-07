@@ -18,7 +18,12 @@ export async function POST(req: Request) {
   if (!employee) return NextResponse.json({ error: 'Employee profile not found' }, { status: 404 });
   const date = utcDay(parsed.data.date);
   if (date > utcDay(new Date())) return NextResponse.json({ error: 'You cannot confirm attendance for a future date' }, { status: 400 });
-  const attendance = await Attendance.findOne({ employee: employee._id, date });
+  const nextDate = new Date(date);
+  nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+  const attendance = await Attendance.findOne({
+    employee: employee._id,
+    date: { $gte: date, $lt: nextDate },
+  });
   if (!attendance || attendance.status === 'Not Marked') {
     return NextResponse.json({ error: 'There is no saved attendance to confirm for this date' }, { status: 404 });
   }

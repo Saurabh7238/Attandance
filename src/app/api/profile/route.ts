@@ -4,6 +4,68 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee, AuditLog, Setting } from '@/lib/models';
-import { companySettingKey } from '@/lib/companies';
-export async function GET(){const s=await auth();if(!s?.user)return NextResponse.json({error:'Unauthorized'},{status:401});if(s.user.role==='admin')return NextResponse.json({name:s.user.name,email:s.user.email,role:'admin'});await connectDB();const e=await Employee.findById(s.user.id).select('employeeId name mobile email designation joiningDate status dailySalaryPaise otRatePaise companyId').lean() as any;if(!e)return NextResponse.json({error:'Profile not found'},{status:404});let settings:any=null;if(e.companyId){settings=await Setting.findOne({key:companySettingKey('application',e.companyId)}).lean();if(!settings&&e.companyId==='green-flow-engineers')settings=await Setting.findOne({key:'application'}).lean()}const showPayRates=settings?.value?.showEmployeePayRates===true;return NextResponse.json({employeeId:e.employeeId,name:e.name,mobile:e.mobile,email:e.email,designation:e.designation,joiningDate:e.joiningDate,status:e.status,showPayRates,...(showPayRates?{dailySalaryPaise:e.dailySalaryPaise,otRatePaise:e.otRatePaise}:{})})}
-export async function PATCH(req:Request){const s=await auth();if(s?.user?.role!=='employee')return NextResponse.json({error:'Unauthorized'},{status:401});const p=z.object({currentPassword:z.string().min(1),newPassword:z.string().min(12).max(128)}).safeParse(await req.json());if(!p.success)return NextResponse.json({error:'New password must contain at least 12 characters'},{status:400});await connectDB();const e=await Employee.findById(s.user.id).select('+passwordHash');if(!e||!await bcrypt.compare(p.data.currentPassword,e.passwordHash))return NextResponse.json({error:'Current password is incorrect'},{status:400});e.passwordHash=await bcrypt.hash(p.data.newPassword,12);await e.save();await AuditLog.create({actor:e.employeeId,action:'employee.password-change',entity:'Employee',entityId:String(e._id),companyId:e.companyId});return NextResponse.json({changed:true})}
+import { companies, companySettingKey, isCompanyId } from '@/lib/companies';
+
+export async function GET() {
+  const session = await auth();
+  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (session.user.role === 'admin') {
+    return NextResponse.json({ name: session.user.name, email: session.user.email, role: 'admin' });
+  }
+
+  await connectDB();
+  const settingKeys = [...companies.map(company => companySettingKey('application', company.id)), 'application'];
+  const [employee, settings] = await Promise.all([
+    Employee.findById(session.user.id)
+      .select('employeeId name mobile email designation joiningDate status dailySalaryPaise otRatePaise companyId')
+      .lean() as any,
+    Setting.find({ key: { $in: settingKeys } }).select('key value').lean() as any,
+  ]);
+  if (!employee) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
+
+  const companySetting = isCompanyId(employee.companyId)
+    ? settings.find((setting: any) => setting.key === companySettingKey('application', employee.companyId))
+    : null;
+  const legacySetting = employee.companyId === 'green-flow-engineers'
+    ? settings.find((setting: any) => setting.key === 'application')
+    : null;
+  const showPayRates = (companySetting || legacySetting)?.value?.showEmployeePayRates === true;
+
+  return NextResponse.json({
+    employeeId: employee.employeeId,
+    name: employee.name,
+    mobile: employee.mobile,
+    email: employee.email,
+    designation: employee.designation,
+    joiningDate: employee.joiningDate,
+    status: employee.status,
+    showPayRates,
+    ...(showPayRates ? { dailySalaryPaise: employee.dailySalaryPaise, otRatePaise: employee.otRatePaise } : {}),
+  });
+}
+
+export async function PATCH(req: Request) {
+  const session = await auth();
+  if (session?.user?.role !== 'employee') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = z.object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(12).max(128),
+  }).safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: 'New password must contain at least 12 characters' }, { status: 400 });
+
+  await connectDB();
+  const employee = await Employee.findById(session.user.id).select('+passwordHash');
+  if (!employee || !await bcrypt.compare(parsed.data.currentPassword, employee.passwordHash)) {
+    return NextResponse.json({ error: 'Current password is incorrect' }, { status: 400 });
+  }
+  employee.passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+  await employee.save();
+  await AuditLog.create({
+    actor: employee.employeeId,
+    action: 'employee.password-change',
+    entity: 'Employee',
+    entityId: String(employee._id),
+    companyId: employee.companyId,
+  });
+  return NextResponse.json({ changed: true });
+}

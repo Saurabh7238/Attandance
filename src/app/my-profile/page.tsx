@@ -8,7 +8,19 @@ const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { m
 
 export default function MyProfile() {
   const [profile, setProfile] = useState<Profile | null>(null), [current, setCurrent] = useState(''), [next, setNext] = useState('');
-  useEffect(() => { fetch('/api/profile').then(r => r.ok ? r.json() : null).then(setProfile); }, []);
+  const [loading, setLoading] = useState(true), [profileError, setProfileError] = useState('');
+  useEffect(() => {
+    let active = true;
+    fetch('/api/profile', { cache: 'no-store' })
+      .then(response => {
+        if (!response.ok) throw new Error('Profile could not be loaded.');
+        return response.json();
+      })
+      .then(data => { if (active) setProfile(data); })
+      .catch(() => { if (active) setProfileError('Your profile could not be loaded. Please try again.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
   async function change(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
@@ -24,7 +36,7 @@ export default function MyProfile() {
   return <main className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">R</span> Rosterly</div><nav className="nav"><Link href="/my-attendance">My attendance</Link><Link href="/my-overtime">My overtime</Link><Link href="/my-reports">My reports</Link><Link className="active" href="/my-profile">My profile</Link></nav></aside><section className="main"><header className="topbar"><span className="eyebrow">MY WORKSPACE / PROFILE</span><Link href="/my-attendance" className="button secondary">My attendance</Link></header><div className="content" style={{ maxWidth: 1050 }}>
     <span className="eyebrow">ACCOUNT DETAILS</span><h1 className="title">My profile</h1><p className="eyebrow">Your personal and current pay information.</p>
     {profile ? <><section className="card profile-card"><div className="profile-intro"><span className="profile-avatar">{profile.name?.slice(0, 1).toUpperCase()}</span><div><h2>{profile.name}</h2><span className="badge blue">{profile.designation || 'Employee'} · {profile.employeeId}</span></div></div><div className="profile-details"><div><span>Mobile</span><b>{profile.mobile}</b></div><div><span>Email</span><b>{profile.email || '—'}</b></div><div><span>Joined</span><b>{new Date(profile.joiningDate).toLocaleDateString()}</b></div></div></section>
-      {profile.showPayRates && <section className="grid profile-pay"><article className="card pay-daily"><span className="metric-label">Salary per day</span><strong>{money(profile.dailySalaryPaise || 0)}</strong><span className="metric-note">Your current approved daily rate</span></article><article className="card pay-ot"><span className="metric-label">OT pay per hour</span><strong>{money(profile.otRatePaise || 0)} <small>/ hour</small></strong><span className="metric-note">Your rate for recorded overtime</span></article></section>}</> : <section className="card">Loading your profile…</section>}
+      {profile.showPayRates && <section className="grid profile-pay"><article className="card pay-daily"><span className="metric-label">Salary per day</span><strong>{money(profile.dailySalaryPaise || 0)}</strong><span className="metric-note">Your current approved daily rate</span></article><article className="card pay-ot"><span className="metric-label">OT pay per hour</span><strong>{money(profile.otRatePaise || 0)} <small>/ hour</small></strong><span className="metric-note">Your rate for recorded overtime</span></article></section>}</> : loading ? <section className="card" role="status">Loading your profile…</section> : <section className="card notice" role="alert">{profileError || 'Your profile could not be loaded.'}</section>}
     <form onSubmit={change} className="card password-card"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2 className="section-title">Change password</h2></div><input className="input" type="password" placeholder="Current password" value={current} onChange={e => setCurrent(e.target.value)} required /><input className="input" type="password" placeholder="New password (12+ characters)" minLength={12} value={next} onChange={e => setNext(e.target.value)} required /><div className="password-actions"><button className="button">Update password</button></div></form>
   </div></section></main>;
 }

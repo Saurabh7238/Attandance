@@ -21,6 +21,8 @@ const statusOptions: RequestStatus[] = ['Present', 'Absent', 'Half Day', 'Leave'
 export default function MyAttendance() {
   const [month, setMonth] = useState(monthNow());
   const [rows, setRows] = useState<RecordRow[]>([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceError, setAttendanceError] = useState('');
   const [profile, setProfile] = useState<Profile>(null);
   const [requests, setRequests] = useState<CorrectionRequest[]>([]);
   const [form, setForm] = useState(false);
@@ -28,9 +30,26 @@ export default function MyAttendance() {
   const [request, setRequest] = useState<RequestDraft>({ date: '', requestedStatus: 'Present', reason: '' });
 
   useEffect(() => {
-    fetch(`/api/attendance?month=${month}`).then(response => response.ok ? response.json() : []).then(setRows);
+    let active = true;
+    setAttendanceLoading(true);
+    setAttendanceError('');
+    fetch(`/api/attendance?month=${month}`, { cache: 'no-store' })
+      .then(response => {
+        if (!response.ok) throw new Error('Attendance could not be loaded.');
+        return response.json();
+      })
+      .then((data: RecordRow[]) => {
+        if (active) setRows(data);
+      })
+      .catch(() => {
+        if (active) setAttendanceError('Attendance could not be loaded. Please try again.');
+      })
+      .finally(() => {
+        if (active) setAttendanceLoading(false);
+      });
     fetch('/api/profile').then(response => response.ok ? response.json() : null).then(setProfile);
     fetch('/api/corrections').then(response => response.ok ? response.json() : []).then(setRequests);
+    return () => { active = false; };
   }, [month]);
 
   useEffect(() => {
@@ -210,8 +229,13 @@ export default function MyAttendance() {
           </section>
 
           <section className="card" style={{ marginTop: 18 }}>
-            <h2 className="section-title">Recent attendance</h2>
-            {rows.slice(-7).reverse().map(row => (
+            <h2 className="section-title">Review and confirm attendance</h2>
+            <p className="eyebrow">Check each saved day for this month. Confirm it if the details are correct, or request a correction above.</p>
+            {attendanceLoading
+              ? <p role="status" className="eyebrow">Loading attendance…</p>
+              : attendanceError
+                ? <p role="alert" className="notice">{attendanceError}</p>
+                : rows.slice().reverse().map(row => (
               <div className="row" key={row.date}>
                 <span>{new Date(row.date).toLocaleDateString()} · {row.status}</span>
                 <span className="flex flex-wrap items-center justify-end gap-2">
@@ -219,12 +243,12 @@ export default function MyAttendance() {
                   {row.employeeConfirmedAt
                     ? <span className="badge green">Confirmed</span>
                     : row.status !== 'Not Marked' && row.date.slice(0, 10) <= new Date().toISOString().slice(0, 10)
-                      ? <button className="button secondary" disabled={confirmingDate === row.date.slice(0, 10)} onClick={() => void confirmAttendance(row.date.slice(0, 10))}>{confirmingDate === row.date.slice(0, 10) ? 'Confirming…' : 'Confirm attendance'}</button>
+                      ? <button type="button" className="button secondary" disabled={confirmingDate === row.date.slice(0, 10)} onClick={() => void confirmAttendance(row.date.slice(0, 10))}>{confirmingDate === row.date.slice(0, 10) ? 'Confirming…' : 'Confirm attendance'}</button>
                       : null}
                 </span>
               </div>
             ))}
-            {!rows.length && <p className="eyebrow">No saved records for this month.</p>}
+            {!attendanceLoading && !attendanceError && !rows.length && <p className="eyebrow">No saved records for this month.</p>}
           </section>
 
           <section className="card" style={{ marginTop: 18 }}>
