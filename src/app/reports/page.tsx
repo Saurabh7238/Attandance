@@ -1,3 +1,65 @@
-'use client';import{useState}from'react';
+'use client';
+import { useEffect, useState } from 'react';
 import { PageNavigation } from '../page-navigation';
-export default function Reports(){const[month,setMonth]=useState(new Date().toISOString().slice(0,7)),[employeeId,setEmployeeId]=useState('');const employee=employeeId?`&employeeId=${encodeURIComponent(employeeId)}`:'';return <main className="content"><PageNavigation role="admin" active="/reports"/><h1 className="title" style={{margin:'14px 0 5px'}}>Reports and exports</h1><p className="eyebrow">Generate reports from saved server records.</p><div className="toolbar"><label className="metric-label">Month <input className="input" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><input className="input" placeholder="Employee ID (optional)" value={employeeId} onChange={e=>setEmployeeId(e.target.value)}/></div><div className="grid cards" style={{gridTemplateColumns:'repeat(2,minmax(0,1fr))'}}>{[['Monthly attendance Excel',`/api/reports/attendance?month=${month}${employee}`],['Monthly attendance PDF',`/api/reports/pdf?kind=attendance&month=${month}${employee}`],['Monthly payroll Excel',`/api/reports/payroll?month=${month}`],['Payroll PDF',`/api/reports/pdf?kind=payroll&month=${month}`]].map(([name,url])=><article className="card" key={name}><h2 className="section-title">{name}</h2><a className="button" href={url}>Download</a></article>)}</div><p className="metric-note">Payroll downloads include salary information and require an administrator account. Employee exports only include the signed-in employee's attendance and OT hours.</p></main>}
+import { ReportsCharts } from '../dashboard/charts';
+import { notify } from '@/lib/toast';
+
+type TrendRow = {
+  month: string;
+  present: number;
+  absent: number;
+  half: number;
+  otHours: number;
+  paid: number;
+  pending: number;
+};
+
+export default function Reports() {
+  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [employeeId, setEmployeeId] = useState('');
+  const [trend, setTrend] = useState<TrendRow[]>([]);
+  const [loadingTrend, setLoadingTrend] = useState(true);
+  const employee = employeeId ? `&employeeId=${encodeURIComponent(employeeId)}` : '';
+
+  useEffect(() => {
+    fetch('/api/dashboard')
+      .then(response => {
+        if (!response.ok) throw new Error('Reports could not be loaded.');
+        return response.json();
+      })
+      .then(data => setTrend(data.trend as TrendRow[]))
+      .catch(() => notify('We could not load the overtime and payroll charts.', 'error'))
+      .finally(() => setLoadingTrend(false));
+  }, []);
+
+  const exports = [
+    ['Monthly attendance Excel', `/api/reports/attendance?month=${month}${employee}`],
+    ['Monthly attendance PDF', `/api/reports/pdf?kind=attendance&month=${month}${employee}`],
+    ['Monthly payroll Excel', `/api/reports/payroll?month=${month}`],
+    ['Payroll PDF', `/api/reports/pdf?kind=payroll&month=${month}`],
+  ];
+
+  return (
+    <main className="content">
+      <PageNavigation role="admin" active="/reports" />
+      <h1 className="title" style={{ margin: '14px 0 5px' }}>Reports and exports</h1>
+      <p className="eyebrow">Review overtime and payroll trends, or download reports.</p>
+      <div className="toolbar">
+        <label className="metric-label">Month
+          <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
+        </label>
+        <input className="input" placeholder="Employee ID (optional)" value={employeeId} onChange={event => setEmployeeId(event.target.value)} />
+      </div>
+      {loadingTrend ? <p className="card">Loading charts…</p> : trend.length > 0 && <ReportsCharts data={trend} />}
+      <div className="grid cards" style={{ gridTemplateColumns: 'repeat(2,minmax(0,1fr))' }}>
+        {exports.map(([name, url]) => (
+          <article className="card" key={name}>
+            <h2 className="section-title">{name}</h2>
+            <a className="button" href={url}>Download</a>
+          </article>
+        ))}
+      </div>
+      <p className="metric-note">Payroll downloads include salary information and require an administrator account. Employee exports only include the signed-in employee&apos;s attendance and OT hours.</p>
+    </main>
+  );
+}

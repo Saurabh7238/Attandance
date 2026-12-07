@@ -79,7 +79,7 @@ export function MobileMenu() {
     <>
       <button
         type="button"
-        className="fixed left-3 top-2 z-[80] grid h-12 w-12 place-items-center rounded-xl border border-slate-200 bg-white text-slate-800 shadow-md lg:hidden"
+        className="fixed left-3 top-2 z-[80] grid h-12 w-12 place-items-center rounded-xl border border-violet-200 bg-white text-violet-950 shadow-md lg:hidden"
         aria-label={open ? 'Close menu' : 'Open menu'}
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
@@ -92,7 +92,7 @@ export function MobileMenu() {
           <aside className="mobile-drawer absolute inset-y-0 left-0 z-10 flex w-[min(320px,86vw)] flex-col gap-6 overflow-y-auto bg-slate-900 px-5 pb-8 pt-5 text-white shadow-2xl" role="dialog" aria-modal="true" aria-label={`${isEmployee ? 'Employee' : 'Admin'} menu`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 text-lg font-bold">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-400 text-white">R</span>
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-pink-400 to-violet-500 text-white">R</span>
                 Rosterly
               </div>
               <button type="button" className="grid h-12 w-12 place-items-center rounded-xl text-white hover:bg-white/10" aria-label="Close menu" onClick={() => setOpen(false)}>
@@ -112,7 +112,7 @@ export function MobileMenu() {
                     href={item.href}
                     onClick={() => chooseItem(item)}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-12 items-center gap-4 rounded-xl px-4 py-3 text-base font-semibold transition-colors ${active ? 'bg-indigo-100 text-indigo-900' : 'text-slate-100 hover:bg-white/10'}`}
+                    className={`flex min-h-12 items-center gap-4 rounded-xl px-4 py-3 text-base font-semibold transition-colors ${active ? 'bg-violet-100 text-violet-950' : 'text-slate-100 hover:bg-white/10'}`}
                   >
                     <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
                     <span>{item.label}</span>
