@@ -6,6 +6,7 @@ import { connectDB } from '@/lib/db';
 import { Attendance, Employee, Payroll } from '@/lib/models';
 import { companyName, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
+import { payrollReportSummary } from '@/lib/payroll-report';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -39,25 +40,61 @@ export async function GET(req: Request) {
   if (kind === 'payroll') {
     const companyEmployees = await Employee.find({ companyId: selectedCompanyId(req) }).select('_id').lean();
     const rows = await Payroll.find({ month, employee: { $in: companyEmployees.map(employee => employee._id) } })
-      .populate('employee', 'employeeId name')
+      .populate('employee', 'employeeId name dailySalaryPaise rates')
       .lean() as any[];
     body = rows.map(row => {
       const payroll = row.snapshot || {};
+      const summary = payrollReportSummary(payroll, row.employee || {}, month);
       return [
         payroll.employeeId || row.employee?.employeeId,
         payroll.name || row.employee?.name,
-        payroll.present || 0,
-        payroll.half || 0,
-        (payroll.otHours || 0).toFixed(2),
+        summary.present,
+        summary.absent,
+        summary.half,
+        `INR ${(summary.dailySalaryPaise / 100).toFixed(2)}`,
+        `INR ${(summary.otRatePaise / 100).toFixed(2)}`,
+        summary.otHours.toFixed(2),
+        `INR ${(summary.formulaSalaryPaise / 100).toFixed(2)}`,
         `INR ${((row.totalPaise || 0) / 100).toFixed(2)}`,
         row.status,
       ];
     });
+    doc.setFontSize(7);
+    doc.text(
+      'Formula salary = (present + half days x 0.5) x daily salary + OT hours x (daily salary / 8). Payroll net remains unchanged.',
+      14,
+      30,
+    );
     autoTable(doc, {
-      startY: 30,
-      head: [['Employee ID', 'Name', 'Present', 'Half days', 'OT hours', 'Net salary', 'Status']],
+      startY: 34,
+      head: [[
+        'Employee ID',
+        'Name',
+        'Present days',
+        'Absent days',
+        'Half days',
+        'Per-day salary',
+        'OT per hour',
+        'Total OT hours',
+        'Formula total salary',
+        'Payroll net',
+        'Status',
+      ]],
       body,
-      styles: { fontSize: 8 },
+      styles: { fontSize: 7, cellPadding: 1.5 },
+      columnStyles: {
+        0: { cellWidth: 24 },
+        1: { cellWidth: 31 },
+        2: { cellWidth: 17 },
+        3: { cellWidth: 16 },
+        4: { cellWidth: 14 },
+        5: { cellWidth: 25 },
+        6: { cellWidth: 23 },
+        7: { cellWidth: 19 },
+        8: { cellWidth: 27 },
+        9: { cellWidth: 25 },
+        10: { cellWidth: 22 },
+      },
     });
   } else {
     let employee: any = null;
