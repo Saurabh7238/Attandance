@@ -23,8 +23,10 @@ export function PwaStatus() {
   const [installed, setInstalled] = useState(false);
   const [isAppleMobile, setIsAppleMobile] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [installDismissed, setInstallDismissed] = useState(false);
 
   useEffect(() => {
+    setInstallDismissed(localStorage.getItem('rosterly-install-dismissed') === 'true');
     const network = () => setOffline(!navigator.onLine);
     const displayMode = window.matchMedia('(display-mode: standalone)');
     const checkInstalled = () => {
@@ -92,6 +94,11 @@ export function PwaStatus() {
     }
   }
 
+  function dismissInstallCard() {
+    localStorage.setItem('rosterly-install-dismissed', 'true');
+    setInstallDismissed(true);
+  }
+
   return (
     <>
       {offline && (
@@ -104,7 +111,7 @@ export function PwaStatus() {
           App update ready - reload
         </button>
       )}
-      {!installed && (
+      {!installed && !installDismissed && (
         <aside className="pwa-install-card" aria-label="Install Rosterly">
           <div className="pwa-install-content">
             <span className="pwa-install-icon"><Download size={19} aria-hidden="true" /></span>
@@ -120,6 +127,7 @@ export function PwaStatus() {
             </div>
           </div>
           <div className="pwa-install-actions">
+            <button type="button" className="pwa-install-dismiss" onClick={dismissInstallCard}>Not now</button>
             {installPrompt && <button type="button" className="pwa-install-button" onClick={installApp}>Install</button>}
             {!installPrompt && <button type="button" className="pwa-install-dismiss" aria-label={helpOpen ? 'Hide install help' : 'Show install help'} onClick={() => setHelpOpen(value => !value)}>{helpOpen ? <X size={19} aria-hidden="true" /> : 'Help'}</button>}
           </div>
