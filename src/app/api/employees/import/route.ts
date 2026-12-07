@@ -17,7 +17,6 @@ const employeeRow = z.object({
   designation: z.string().trim().max(80).optional(),
   joiningDate: z.date(),
   dailySalaryPaise: z.number().int().nonnegative(),
-  otRatePaise: z.number().int().nonnegative(),
 });
 
 function headerName(value: unknown) {
@@ -86,13 +85,12 @@ export async function POST(req: Request) {
     designation: ['designation', 'jobtitle'],
     joiningDate: ['joiningdate', 'startdate'],
     dailySalary: ['dailysalary', 'dailywage', 'salaryperday'],
-    otRate: ['otrate', 'overtimehourlyrate', 'overtimeperhour'],
   };
   const column = (key: string) => aliases[key].map(alias => headerIndexes.get(alias)).find(index => index !== undefined);
-  const required = ['name', 'mobile', 'joiningDate', 'dailySalary', 'otRate'];
+  const required = ['name', 'mobile', 'joiningDate', 'dailySalary'];
   const missing = required.filter(key => column(key) === undefined);
   if (missing.length) {
-    return NextResponse.json({ error: `Missing required columns: ${missing.join(', ')}. Include name, mobile, joiningDate, dailySalary, and otRate.` }, { status: 400 });
+    return NextResponse.json({ error: `Missing required columns: ${missing.join(', ')}. Include name, mobile, joiningDate, and dailySalary.` }, { status: 400 });
   }
 
   const parsedRows: { rowNumber: number; data?: z.infer<typeof employeeRow>; error?: string }[] = [];
@@ -105,7 +103,6 @@ export async function POST(req: Request) {
     };
     const date = dateValue(raw('joiningDate'));
     const dailySalary = Number(raw('dailySalary'));
-    const otRate = Number(raw('otRate'));
     const parsed = employeeRow.safeParse({
       name: String(raw('name') ?? ''),
       mobile: String(raw('mobile') ?? ''),
@@ -113,11 +110,10 @@ export async function POST(req: Request) {
       designation: raw('designation') ? String(raw('designation')).trim() : '',
       joiningDate: date || new Date(Number.NaN),
       dailySalaryPaise: Number.isFinite(dailySalary) ? Math.round(dailySalary * 100) : Number.NaN,
-      otRatePaise: Number.isFinite(otRate) ? Math.round(otRate * 100) : Number.NaN,
     });
     parsedRows.push(parsed.success
       ? { rowNumber, data: parsed.data }
-      : { rowNumber, error: 'Check the name, mobile, email, joining date, daily salary, and OT rate.' });
+      : { rowNumber, error: 'Check the name, mobile, email, joining date, and daily salary.' });
   }
   if (!parsedRows.length) return NextResponse.json({ error: 'The file contains no employee rows.' }, { status: 400 });
 
@@ -162,15 +158,17 @@ export async function POST(req: Request) {
     const counter = await Counter.findOneAndUpdate({ key: 'employee' }, { $inc: { value: 1 } }, { upsert: true, new: true });
     const employeeId = `EMP-${counter.value}`;
     const password = randomBytes(12).toString('base64url');
+    const otRatePaise = Math.round(row.data.dailySalaryPaise / 8);
     await Employee.create({
       ...row.data,
+      otRatePaise,
       email: email || undefined,
       companyId,
       siteName,
       sequence: counter.value,
       employeeId,
       passwordHash: await bcrypt.hash(password, 12),
-      rates: [{ dailySalaryPaise: row.data.dailySalaryPaise, otRatePaise: row.data.otRatePaise, effectiveFrom: row.data.joiningDate }],
+      rates: [{ dailySalaryPaise: row.data.dailySalaryPaise, otRatePaise, effectiveFrom: row.data.joiningDate }],
     });
     credentials.push({ rowNumber: row.rowNumber, employeeId, name: row.data.name, password });
   }

@@ -40,7 +40,7 @@ export async function GET() {
     joiningDate: employee.joiningDate,
     status: employee.status,
     showPayRates,
-    ...(showPayRates ? { dailySalaryPaise: employee.dailySalaryPaise, otRatePaise: employee.otRatePaise } : {}),
+    ...(showPayRates ? { dailySalaryPaise: employee.dailySalaryPaise, otRatePaise: Math.round(employee.dailySalaryPaise / 8) } : {}),
   });
 }
 

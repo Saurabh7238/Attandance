@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     { header: 'Total OT (hours)', key: 'otHours', width: 16 },
     { header: 'Formula total salary (INR)', key: 'formulaSalary', width: 25 },
     { header: 'Basic (INR)', key: 'basic', width: 17 },
-    { header: 'Configured OT pay (INR)', key: 'otpay', width: 23 },
+    { header: 'OT pay (INR)', key: 'otpay', width: 17 },
     { header: 'Bonus (INR)', key: 'bonus', width: 16 },
     { header: 'Advances (INR)', key: 'adv', width: 17 },
     { header: 'Deductions (INR)', key: 'ded', width: 18 },

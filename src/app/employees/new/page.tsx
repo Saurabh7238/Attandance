@@ -67,7 +67,6 @@ export default function NewEmployee() {
       siteName,
       joiningDate: form.get('joiningDate'),
       dailySalaryPaise: Math.round(Number(form.get('dailySalary')) * 100),
-      otRatePaise: Math.round(Number(form.get('otRate')) * 100),
     };
     try {
       const response = await fetch('/api/employees', {
@@ -116,7 +115,6 @@ export default function NewEmployee() {
             ['designation', 'Designation', 'text'],
             ['joiningDate', 'Joining date', 'date'],
             ['dailySalary', 'Daily salary (INR)', 'number'],
-            ['otRate', 'OT rate / hour (INR)', 'number'],
           ].map(([name, label, type]) => (
             <label className="metric-label" key={name}>
               {label}
@@ -131,6 +129,7 @@ export default function NewEmployee() {
               />
             </label>
           ))}
+          <p className="metric-note" style={{ gridColumn: '1 / -1', margin: 0 }}>OT pay per hour is calculated automatically as daily salary divided by 8.</p>
           <label className="metric-label">
             Company
             <select

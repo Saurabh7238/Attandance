@@ -47,7 +47,7 @@ export default function ImportEmployees() {
   }, [companyId]);
 
   function downloadTemplate() {
-    const csv = 'name,mobile,email,designation,joiningDate,dailySalary,otRate\nAsha Patel,9876543210,asha@example.com,Operator,2026-01-15,800,100\n';
+    const csv = 'name,mobile,email,designation,joiningDate,dailySalary\nAsha Patel,9876543210,asha@example.com,Operator,2026-01-15,800\n';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -120,7 +120,7 @@ export default function ImportEmployees() {
           <input id="employee-import-file" className="input w-full" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => setFile(event.target.files?.[0] || null)} required />
         </div>
         <div className="rounded-xl bg-violet-50 p-4 text-sm leading-6 text-violet-950">
-          Required columns: <b>name, mobile, joiningDate, dailySalary, otRate</b>. Optional columns: email, designation. Enter joining dates as YYYY-MM-DD. Daily salary and OT rate are in INR. Import up to 200 rows per file.
+          Required columns: <b>name, mobile, joiningDate, dailySalary</b>. Optional columns: email, designation. Enter joining dates as YYYY-MM-DD and daily salary in INR. OT pay per hour is calculated as daily salary divided by 8. Import up to 200 rows per file.
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="button" className="button secondary" onClick={downloadTemplate}>Download CSV template</button>

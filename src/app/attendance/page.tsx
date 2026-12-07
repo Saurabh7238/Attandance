@@ -5,7 +5,7 @@ import { CalendarCheck2 } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
 type Employee = { employeeId: string; name: string };
-type Row = { employeeId: string; status: string; workplaceHours: number; otHours?: number; otReason?: string; arrivalTime: string; departureTime: string; employeeConfirmedAt?: string | null; remarks: string; manualOT?: boolean };
+type Row = { employeeId: string; status: string; otHours?: number; otReason?: string; arrivalTime: string; departureTime: string; employeeConfirmedAt?: string | null; remarks: string; manualOT?: boolean };
 const localDay = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -18,7 +18,6 @@ export default function AttendancePage() {
   const [date, setDate] = useState(localDay());
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
-  const [threshold, setThreshold] = useState(9);
   const [dirty, setDirty] = useState(false);
   const [sites, setSites] = useState<string[]>([]);
   const [siteName, setSiteName] = useState('');
@@ -46,8 +45,8 @@ export default function AttendancePage() {
       return [employee.employeeId, {
         employeeId: employee.employeeId,
         status: old?.status || 'Not Marked',
-        workplaceHours: old?.workplaceHours || 0,
         otHours: old?.otHours || 0,
+        otReason: old?.changeReason || '',
         arrivalTime: old?.arrivalTime || '',
         departureTime: old?.departureTime || '',
         employeeConfirmedAt: old?.employeeConfirmedAt || null,
@@ -87,7 +86,6 @@ export default function AttendancePage() {
     fetch('/api/settings')
       .then(response => response.ok ? response.json() : null)
       .then(settings => {
-        if (settings?.otThresholdHours !== undefined) setThreshold(settings.otThresholdHours);
         if (settings?.shiftStartTime) setShiftStart(settings.shiftStartTime);
         if (settings?.shiftEndTime) setShiftEnd(settings.shiftEndTime);
       });
@@ -131,7 +129,6 @@ export default function AttendancePage() {
       employeeId: row.employeeId,
       date,
       status: row.status,
-      workplaceHours: row.workplaceHours,
       arrivalTime: row.arrivalTime,
       departureTime: row.departureTime,
       remarks: row.remarks,
@@ -182,7 +179,7 @@ export default function AttendancePage() {
             <CalendarCheck2 className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
             <span className="min-w-0 break-words">Record who is present for the selected date and site. Not marked means no attendance has been saved yet.</span>
           </p>
-          <p className="eyebrow">Overtime starts after {threshold} workplace hours.</p>
+          <p className="eyebrow">Enter approved overtime hours manually. Include a reason for any positive OT entry.</p>
           <div className="toolbar">
             <label className="metric-label">Date
               <input className="input" type="date" value={date} onChange={event => { setDirty(false); setDate(event.target.value); }} />
@@ -204,11 +201,10 @@ export default function AttendancePage() {
           <div className="card">
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>EMPLOYEE CONFIRMATION</th><th>ARRIVAL</th><th>DEPARTURE</th><th>WORKPLACE HOURS</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
+                <thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>EMPLOYEE CONFIRMATION</th><th>ARRIVAL</th><th>DEPARTURE</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
                 <tbody>
                   {visible.map(employee => {
                     const row = rows[employee.employeeId];
-                    const autoOT = ['Present', 'Half Day'].includes(row?.status || '') ? Math.max(0, Number(row?.workplaceHours || 0) - threshold) : 0;
                     return (
                       <tr key={employee.employeeId}>
                         <td><b>{employee.name}</b><br /><span className="eyebrow">{employee.employeeId}</span></td>
@@ -222,10 +218,9 @@ export default function AttendancePage() {
                           <input className="input" aria-label={`${employee.name} departure time`} type="time" value={row?.departureTime || ''} onChange={event => change(employee.employeeId, 'departureTime', event.target.value)} />
                           {row?.departureTime && row.departureTime < shiftEnd && <small className="block text-amber-700">Early (before {shiftEnd})</small>}
                         </td>
-                        <td><input className="input" type="number" min="0" max="24" step=".25" value={row?.workplaceHours || 0} onChange={event => change(employee.employeeId, 'workplaceHours', Number(event.target.value))} /></td>
                         <td>
-                          <input className="input" aria-label="Overtime hours correction" type="number" min="0" max="24" step=".25" value={row?.manualOT ? row.otHours : autoOT} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', Number(event.target.value)); }} />
-                          <input className="input" aria-label="Overtime correction reason" placeholder="Reason for manual correction" value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
+                          <input className="input" aria-label={`${employee.name} overtime hours`} type="number" min="0" max="24" step=".25" value={row?.otHours || 0} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', Number(event.target.value)); }} />
+                          <input className="input" aria-label={`${employee.name} overtime reason`} placeholder="Reason for positive OT hours" value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
                         </td>
                         <td><input className="input" value={row?.remarks || ''} onChange={event => change(employee.employeeId, 'remarks', event.target.value)} /></td>
                       </tr>

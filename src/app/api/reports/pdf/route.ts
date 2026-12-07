@@ -61,7 +61,7 @@ export async function GET(req: Request) {
     });
     doc.setFontSize(7);
     doc.text(
-      'Formula salary = (present + half days x 0.5) x daily salary + OT hours x (daily salary / 8). Payroll net remains unchanged.',
+      'OT pay uses daily salary / 8 per recorded OT hour. Payroll net includes paid-day policies and adjustments.',
       14,
       30,
     );
@@ -131,12 +131,11 @@ export async function GET(req: Request) {
       session.user.role === 'admin' ? row.arrivalTime || '' : '',
       session.user.role === 'admin' ? row.departureTime || '' : '',
       row.status,
-      row.workplaceHours || 0,
       (row.otHours || 0).toFixed(2),
     ]);
     autoTable(doc, {
       startY: 30,
-      head: [['Employee ID', 'Employee', 'Site', 'Date', 'Arrival', 'Departure', 'Status', 'Workplace hours', 'OT hours']],
+      head: [['Employee ID', 'Employee', 'Site', 'Date', 'Arrival', 'Departure', 'Status', 'OT hours']],
       body,
       styles: { fontSize: 8 },
     });

@@ -56,7 +56,6 @@ export async function GET(req: Request) {
     { header: 'Arrival', key: 'arrival', width: 12 },
     { header: 'Departure', key: 'departure', width: 12 },
     { header: 'Status', key: 'status', width: 18 },
-    { header: 'Workplace hours', key: 'hours', width: 18 },
     { header: 'OT hours', key: 'ot', width: 14 },
     { header: 'Remarks', key: 'remarks', width: 32 },
   ];
@@ -69,14 +68,13 @@ export async function GET(req: Request) {
       arrival: session.user.role === 'admin' ? row.arrivalTime || '' : '',
       departure: session.user.role === 'admin' ? row.departureTime || '' : '',
       status: row.status,
-      hours: row.workplaceHours,
       ot: row.otHours,
       remarks: row.remarks || '',
     });
   }
   sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
-  sheet.autoFilter = 'A1:J1';
+  sheet.autoFilter = 'A1:I1';
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const suffix = siteName ? `-${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';

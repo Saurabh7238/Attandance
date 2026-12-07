@@ -7,7 +7,6 @@ import { selectedCompanyId } from '@/lib/companies';
 
 const rateForm = z.object({
   dailySalaryPaise: z.number().int().nonnegative(),
-  otRatePaise: z.number().int().nonnegative(),
   effectiveFrom: z.coerce.date(),
 });
 type Context = { params: Promise<{ employeeId: string }> };
@@ -27,11 +26,20 @@ function latestRate(rates: any[]) {
   return [...rates].sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())[0];
 }
 
+function publicRates(rates: any[]) {
+  return rates.map(rate => ({
+    _id: String(rate._id),
+    dailySalaryPaise: rate.dailySalaryPaise,
+    otRatePaise: Math.round(rate.dailySalaryPaise / 8),
+    effectiveFrom: rate.effectiveFrom,
+  }));
+}
+
 export async function GET(request: Request, context: Context) {
   const result = await employeeForAdmin(request, context);
   if ('response' in result) return result.response;
   const rates = [...(result.employee.rates || [])].sort((a: any, b: any) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime());
-  return NextResponse.json(rates);
+  return NextResponse.json(publicRates(rates));
 }
 
 export async function POST(request: Request, context: Context) {
@@ -43,13 +51,14 @@ export async function POST(request: Request, context: Context) {
   const effectiveFrom = new Date(Date.UTC(parsed.data.effectiveFrom.getUTCFullYear(), parsed.data.effectiveFrom.getUTCMonth(), parsed.data.effectiveFrom.getUTCDate()));
   if ((employee.rates || []).some((rate: any) => new Date(rate.effectiveFrom).getTime() === effectiveFrom.getTime())) return NextResponse.json({ error: 'A salary rate already exists for that date.' }, { status: 409 });
   employee.rates = employee.rates || [];
-  employee.rates.push({ ...parsed.data, effectiveFrom });
+  const otRatePaise = Math.round(parsed.data.dailySalaryPaise / 8);
+  employee.rates.push({ dailySalaryPaise: parsed.data.dailySalaryPaise, otRatePaise, effectiveFrom });
   const latest = latestRate(employee.rates as any[]);
   employee.dailySalaryPaise = latest.dailySalaryPaise;
-  employee.otRatePaise = latest.otRatePaise;
+  employee.otRatePaise = Math.round(latest.dailySalaryPaise / 8);
   await employee.save();
   await AuditLog.create({ actor, action: 'employee.salary-rate.create', entity: 'Employee', entityId: String(employee._id), companyId, changes: parsed.data });
-  return NextResponse.json({ rates: employee.rates }, { status: 201 });
+  return NextResponse.json({ rates: publicRates(employee.rates as any[]) }, { status: 201 });
 }
 
 export async function PATCH(request: Request, context: Context) {
@@ -65,13 +74,16 @@ export async function PATCH(request: Request, context: Context) {
   const effectiveFrom = new Date(Date.UTC(parsed.data.effectiveFrom.getUTCFullYear(), parsed.data.effectiveFrom.getUTCMonth(), parsed.data.effectiveFrom.getUTCDate()));
   if ((employee.rates || []).some((item: any) => String(item._id) !== rateId && new Date(item.effectiveFrom).getTime() === effectiveFrom.getTime())) return NextResponse.json({ error: 'A salary rate already exists for that date.' }, { status: 409 });
   const previous = { dailySalaryPaise: rate.dailySalaryPaise, otRatePaise: rate.otRatePaise, effectiveFrom: rate.effectiveFrom };
-  Object.assign(rate, parsed.data, { effectiveFrom });
+  Object.assign(rate, parsed.data, {
+    otRatePaise: Math.round(parsed.data.dailySalaryPaise / 8),
+    effectiveFrom,
+  });
   const latest = latestRate(employee.rates as any[]);
   employee.dailySalaryPaise = latest.dailySalaryPaise;
-  employee.otRatePaise = latest.otRatePaise;
+  employee.otRatePaise = Math.round(latest.dailySalaryPaise / 8);
   await employee.save();
   await AuditLog.create({ actor, action: 'employee.salary-rate.update', entity: 'Employee', entityId: String(employee._id), companyId, changes: { previous, updated: parsed.data } });
-  return NextResponse.json({ rates: employee.rates });
+  return NextResponse.json({ rates: publicRates(employee.rates as any[]) });
 }
 
 export async function DELETE(request: Request, context: Context) {
@@ -87,8 +99,8 @@ export async function DELETE(request: Request, context: Context) {
   employee.rates?.pull({ _id: rateId });
   const latest = latestRate(employee.rates as any[]);
   employee.dailySalaryPaise = latest.dailySalaryPaise;
-  employee.otRatePaise = latest.otRatePaise;
+  employee.otRatePaise = Math.round(latest.dailySalaryPaise / 8);
   await employee.save();
   await AuditLog.create({ actor, action: 'employee.salary-rate.delete', entity: 'Employee', entityId: String(employee._id), companyId, changes: { removed } });
-  return NextResponse.json({ rates: employee.rates });
+  return NextResponse.json({ rates: publicRates(employee.rates as any[]) });
 }

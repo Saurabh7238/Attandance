@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
 
-type RecordRow = { date: string; status: string; workplaceHours: number; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null };
+type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null };
 type Profile = { employeeId?: string; name?: string } | null;
 type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
 type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; status: string };
@@ -239,7 +239,7 @@ export default function MyAttendance() {
               <div className="row" key={row.date}>
                 <span>{new Date(row.date).toLocaleDateString()} · {row.status}</span>
                 <span className="flex flex-wrap items-center justify-end gap-2">
-                  <span>{row.workplaceHours} h at work · {row.otHours} h overtime{row.arrivalTime ? ` · Arrived ${row.arrivalTime}` : ''}{row.departureTime ? ` · Left ${row.departureTime}` : ''}</span>
+                  <span>{row.otHours} h overtime{row.arrivalTime ? ` · Arrived ${row.arrivalTime}` : ''}{row.departureTime ? ` · Left ${row.departureTime}` : ''}</span>
                   {row.employeeConfirmedAt
                     ? <span className="badge green">Confirmed</span>
                     : row.status !== 'Not Marked' && row.date.slice(0, 10) <= new Date().toISOString().slice(0, 10)

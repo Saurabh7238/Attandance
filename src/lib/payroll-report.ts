@@ -33,7 +33,7 @@ export function payrollReportSummary(
   const absent = Math.max(0, Number(snapshot.absent) || 0);
   const half = Math.max(0, Number(snapshot.half) || 0);
   const otHours = Math.max(0, Number(snapshot.otHours) || 0);
-  const otRatePaise = dailySalaryPaise / 8;
+  const otRatePaise = Math.round(dailySalaryPaise / 8);
   const formulaSalaryPaise = Math.round(dailySalaryPaise * (present + half / 2 + otHours / 8));
 
   return {

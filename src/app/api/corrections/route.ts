@@ -117,7 +117,7 @@ export async function PATCH(req: Request) {
           employeeConfirmedAt: null,
           changedBy: correction.reviewedBy,
           changeReason: `Approved correction: ${correction.reason}`,
-          ...(resetHours ? { workplaceHours: 0, otHours: 0 } : {}),
+          ...(resetHours ? { otHours: 0 } : {}),
         },
         $setOnInsert: { employee: correction.employee._id, date: correction.date },
         ...(old ? { $push: { history: {
