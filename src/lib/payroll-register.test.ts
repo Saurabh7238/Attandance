@@ -8,6 +8,7 @@ describe('monthly payroll register', () => {
       _id: 'employee-1',
       employeeId: 'E001',
       name: 'Test Employee',
+      siteName: 'Main site',
       joiningDate: new Date('2025-01-01'),
       dailySalaryPaise: 50000,
       rates: [{ dailySalaryPaise: 50000, effectiveFrom: new Date('2025-01-01') }],
@@ -28,6 +29,7 @@ describe('monthly payroll register', () => {
 
     assert.equal(register.daysInMonth, 28);
     assert.equal(register.rows.length, 1);
+    assert.equal(row.siteName, 'Main site');
     assert.deepEqual(row.days.slice(0, 4), [
       { day: 1, status: 'Present', otHours: 2 },
       { day: 2, status: 'Half Day', otHours: 0.5 },
@@ -35,10 +37,20 @@ describe('monthly payroll register', () => {
       { day: 4, status: 'Not Marked', otHours: 0 },
     ]);
     assert.equal(row.totalOtHours, 2.5);
+    assert.equal(row.totalDays, 28);
+    assert.equal(row.present, 1);
+    assert.equal(row.half, 1);
+    assert.equal(row.absent, 1);
     assert.equal(row.attendancePayPaise, 75000);
     assert.equal(row.otAmountPaise, 15625);
     assert.equal(row.grossPaise, row.attendancePayPaise + row.otAmountPaise);
     assert.equal(row.adjustmentsPaise, 2000);
     assert.equal(row.netPaise, 92625);
+  });
+
+  it('uses the correct number of date columns for each month length', () => {
+    assert.equal(buildPayrollRegister([], [], [], [], {}, '2024-02').daysInMonth, 29);
+    assert.equal(buildPayrollRegister([], [], [], [], {}, '2025-04').daysInMonth, 30);
+    assert.equal(buildPayrollRegister([], [], [], [], {}, '2025-10').daysInMonth, 31);
   });
 });

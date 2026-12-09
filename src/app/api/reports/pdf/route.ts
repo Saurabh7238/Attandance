@@ -60,15 +60,21 @@ export async function GET(req: Request) {
     const headers = [
       'Employee ID',
       'Name',
+      'Site',
       ...Array.from({ length: daysInMonth }, (_, index) => String(index + 1).padStart(2, '0')),
+      'Total days',
       'Present',
       'Half',
+      'Absent',
+      'Attendance salary',
+      'Per-day salary',
+      'Total salary',
+      'OT/hour',
       'Total OT',
       'OT amount',
-      'Per-day salary',
-      'Attendance pay',
-      'Gross salary',
-      'Adjustments',
+      'Bonus',
+      'Advance',
+      'Deductions',
       'Net payroll',
       'Paid',
       'Status',
@@ -76,30 +82,36 @@ export async function GET(req: Request) {
     body = rows.map(row => [
       row.employeeId,
       row.name,
+      row.siteName,
       ...row.days.map(day => `${payrollStatusCode[day.status] || '-'}\n${day.otHours ? day.otHours.toFixed(2) : '0'}`),
+      row.totalDays,
       row.present,
       row.half,
+      row.absent,
+      `INR ${(row.attendancePayPaise / 100).toFixed(2)}`,
+      `INR ${(row.perDaySalaryPaise / 100).toFixed(2)}`,
+      `INR ${(row.grossPaise / 100).toFixed(2)}`,
+      `INR ${(row.otRatePaise / 100).toFixed(2)}`,
       row.totalOtHours.toFixed(2),
       `INR ${(row.otAmountPaise / 100).toFixed(2)}`,
-      `INR ${(row.perDaySalaryPaise / 100).toFixed(2)}`,
-      `INR ${(row.attendancePayPaise / 100).toFixed(2)}`,
-      `INR ${(row.grossPaise / 100).toFixed(2)}`,
-      `INR ${(row.adjustmentsPaise / 100).toFixed(2)}`,
+      `INR ${(row.bonusPaise / 100).toFixed(2)}`,
+      `INR ${(row.advancesPaise / 100).toFixed(2)}`,
+      `INR ${(row.deductionsPaise / 100).toFixed(2)}`,
       `INR ${(row.netPaise / 100).toFixed(2)}`,
       `INR ${(row.paidPaise / 100).toFixed(2)}`,
       row.status,
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
-    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Per-day salary is the month-end rate; attendance pay uses each date's effective rate and paid-day policies. Gross = attendance pay + OT amount; net includes adjustments.";
+    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Per-day salary is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount; net includes adjustments.";
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);
-    const summaryWidths = [9, 8, 12, 17, 14, 17, 16, 16, 16, 14, 17];
+    const summaryWidths = [8, 8, 7, 8, 14, 12, 13, 9, 10, 14, 10, 10, 10, 12, 10, 12];
     const dayColumnStyles = Object.fromEntries(
-      Array.from({ length: daysInMonth }, (_, index) => [index + 2, { cellWidth: 5, halign: 'center' }]),
+      Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 5.4, halign: 'center' }]),
     );
     const summaryColumnStyles = Object.fromEntries(
-      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 2, { cellWidth, halign: 'right' }]),
+      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 3, { cellWidth, halign: 'right' }]),
     );
     autoTable(doc, {
       startY: 30 + noteLines.length * 3.2,
@@ -109,8 +121,9 @@ export async function GET(req: Request) {
       styles: { fontSize: 5.5, cellPadding: 0.6, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fontSize: 5, cellPadding: 0.6 },
       columnStyles: {
-        0: { cellWidth: 18 },
-        1: { cellWidth: 28 },
+        0: { cellWidth: 16 },
+        1: { cellWidth: 25 },
+        2: { cellWidth: 18 },
         ...dayColumnStyles,
         ...summaryColumnStyles,
       },

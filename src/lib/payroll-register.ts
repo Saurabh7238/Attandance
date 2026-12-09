@@ -7,12 +7,16 @@ import { payrollReportSummary } from '@/lib/payroll-report';
 export type PayrollRegisterRow = {
   employeeId: string;
   name: string;
+  siteName: string;
   days: { day: number; status: string; otHours: number }[];
+  totalDays: number;
   present: number;
   half: number;
+  absent: number;
   totalOtHours: number;
   otAmountPaise: number;
   perDaySalaryPaise: number;
+  otRatePaise: number;
   attendancePayPaise: number;
   grossPaise: number;
   bonusPaise: number;
@@ -76,6 +80,7 @@ export function buildPayrollRegister(
     return {
       employeeId: employee.employeeId,
       name: employee.name,
+      siteName: employee.siteName || '',
       days: Array.from({ length: daysInMonth }, (_, index) => {
         const record = attendanceByDay.get(index + 1);
         const status = record?.status || 'Not Marked';
@@ -85,11 +90,14 @@ export function buildPayrollRegister(
           otHours: record && isOvertimeAllowed(status) ? Number(record.otHours) || 0 : 0,
         };
       }),
+      totalDays: daysInMonth,
       present: Number(snapshot.present ?? calculation.present) || 0,
       half: Number(snapshot.half ?? calculation.half) || 0,
+      absent: Number(snapshot.absent ?? calculation.absent) || 0,
       totalOtHours: summary.otHours,
       otAmountPaise,
       perDaySalaryPaise: summary.dailySalaryPaise,
+      otRatePaise: summary.otRatePaise,
       attendancePayPaise,
       grossPaise: attendancePayPaise + otAmountPaise,
       bonusPaise,

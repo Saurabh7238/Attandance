@@ -27,13 +27,16 @@ export async function GET(req: Request) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Payroll');
   const summaryHeaders = [
+    'Total days',
     'Present days',
     'Half days',
+    'Absent days',
+    'Attendance salary (INR)',
+    'Per-day salary (INR)',
+    'Total salary (INR)',
+    'OT per hour (INR)',
     'Total OT hours',
     'Total OT amount (INR)',
-    'Per-day salary (INR)',
-    'Attendance pay (INR)',
-    'Gross salary (INR)',
     'Bonus (INR)',
     'Advances (INR)',
     'Deductions (INR)',
@@ -41,11 +44,12 @@ export async function GET(req: Request) {
     'Paid (INR)',
     'Payroll status',
   ];
-  const summaryWidths = [14, 12, 16, 22, 21, 21, 20, 16, 18, 19, 19, 16, 18];
+  const summaryWidths = [12, 14, 12, 13, 22, 21, 20, 19, 16, 22, 16, 18, 19, 19, 16, 18];
   sheet.columns = [
     { width: 17 },
     { width: 25 },
-    ...Array.from({ length: daysInMonth }, () => [{ width: 17 }, { width: 12 }]).flat(),
+    { width: 22 },
+    ...Array.from({ length: daysInMonth }, () => ({ width: 15 })),
     ...summaryWidths.map(width => ({ width })),
   ];
 
@@ -57,15 +61,17 @@ export async function GET(req: Request) {
   sheet.getCell('A2').value = `Monthly payroll report${siteName ? ` - ${siteName}` : ''} - ${month}`;
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
   sheet.mergeCells(3, 1, 3, sheet.columnCount);
-  sheet.getCell('A3').value = "Each date has Status and OT hours columns. Per-day salary shows the month-end rate; attendance pay uses each date's effective rate and paid-day policies. Gross salary = attendance pay + OT amount; net payroll includes adjustments.";
+  sheet.getCell('A3').value = "Each date cell shows attendance status and OT hours. Per-day salary shows the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount; net payroll includes adjustments.";
   sheet.getRow(3).font = { italic: true, size: 9, color: { argb: 'FF52657A' } };
-  const dateHeaders = Array.from({ length: daysInMonth }, (_, index) => {
-    const day = String(index + 1).padStart(2, '0');
-    return [`${day} Status`, `${day} OT hours`];
-  }).flat();
+  const [year, selectedMonth] = month.split('-').map(Number);
+  const dateHeaders = Array.from(
+    { length: daysInMonth },
+    (_, index) => new Date(Date.UTC(year, selectedMonth - 1, index + 1)),
+  );
   const headerRow = sheet.addRow([
     'Employee ID',
     'Name',
+    'Site',
     ...dateHeaders,
     ...summaryHeaders,
   ]);
@@ -73,19 +79,26 @@ export async function GET(req: Request) {
   headerRow.height = 32;
   headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
+  for (let day = 0; day < daysInMonth; day++) {
+    headerRow.getCell(4 + day).numFmt = 'yyyy-mm-dd';
+  }
 
   for (const row of rows) {
     sheet.addRow([
       row.employeeId,
       row.name,
-      ...row.days.flatMap(day => [day.status, day.otHours]),
+      row.siteName,
+      ...row.days.map(day => `${day.status}\nOT: ${day.otHours.toFixed(2)} h`),
+      row.totalDays,
       row.present,
       row.half,
+      row.absent,
+      row.attendancePayPaise / 100,
+      row.perDaySalaryPaise / 100,
+      row.grossPaise / 100,
+      row.otRatePaise / 100,
       row.totalOtHours,
       row.otAmountPaise / 100,
-      row.perDaySalaryPaise / 100,
-      row.attendancePayPaise / 100,
-      row.grossPaise / 100,
       row.bonusPaise / 100,
       row.advancesPaise / 100,
       row.deductionsPaise / 100,
@@ -95,17 +108,21 @@ export async function GET(req: Request) {
     ]);
   }
 
-  const firstSummaryColumn = 3 + daysInMonth * 2;
+  const firstDateColumn = 4;
+  const firstSummaryColumn = firstDateColumn + daysInMonth;
   for (let day = 0; day < daysInMonth; day++) {
-    sheet.getColumn(4 + day * 2).numFmt = '0.00';
+    sheet.getColumn(firstDateColumn + day).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   }
-  for (const offset of [3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+  for (const offset of [4, 5, 6, 7, 9, 10, 11, 12, 13, 14]) {
     sheet.getColumn(firstSummaryColumn + offset).numFmt = '₹#,##0.00';
   }
-  sheet.getColumn(firstSummaryColumn + 2).numFmt = '0.00';
+  sheet.getColumn(firstSummaryColumn + 8).numFmt = '0.00';
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber > 4) row.height = 30;
+  });
   const lastColumn = sheet.getColumn(sheet.columnCount).letter;
   sheet.autoFilter = `A4:${lastColumn}4`;
-  sheet.views = [{ state: 'frozen', xSplit: 2, ySplit: 4 }];
+  sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 4 }];
   const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(buffer, {
     headers: {
