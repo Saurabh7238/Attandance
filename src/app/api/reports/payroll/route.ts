@@ -55,12 +55,14 @@ export async function GET(req: Request) {
 
   sheet.mergeCells(1, 1, 1, sheet.columnCount);
   sheet.getCell('A1').value = exportCompany;
+  sheet.getRow(1).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(1).font = { bold: true, size: 16, color: { argb: 'FF17345C' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF0FF' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
   sheet.getCell('A2').value = `Payroll Report${siteName ? ` - ${siteName}` : ''} - ${month}`;
+  sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(2).font = { bold: true, size: 12, color: { argb: 'FF52657A' } };
   sheet.getRow(2).height = 22;
@@ -145,6 +147,12 @@ export async function GET(req: Request) {
   legendRow.font = { bold: true, size: 9, color: { argb: 'FF344054' } };
   legendRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7FB' } };
   legendRow.height = 22;
+  sheet.pageSetup.orientation = 'landscape';
+  sheet.pageSetup.fitToPage = true;
+  sheet.pageSetup.fitToWidth = 1;
+  sheet.pageSetup.fitToHeight = 0;
+  sheet.pageSetup.horizontalCentered = true;
+  sheet.pageSetup.printArea = `A1:${lastColumn}${legendRow.number}`;
   const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(buffer, {
     headers: {
