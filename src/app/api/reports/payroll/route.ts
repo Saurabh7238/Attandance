@@ -37,14 +37,8 @@ export async function GET(req: Request) {
     'OT per hour (INR)',
     'Total OT hours',
     'Total OT amount (INR)',
-    'Bonus (INR)',
-    'Advances (INR)',
-    'Deductions (INR)',
-    'Net payroll (INR)',
-    'Paid (INR)',
-    'Payroll status',
   ];
-  const summaryWidths = [12, 14, 12, 13, 22, 21, 20, 19, 16, 22, 16, 18, 19, 19, 16, 18];
+  const summaryWidths = [12, 14, 12, 13, 22, 21, 20, 19, 16, 22];
   sheet.columns = [
     { width: 17 },
     { width: 25 },
@@ -61,7 +55,7 @@ export async function GET(req: Request) {
   sheet.getCell('A2').value = `Monthly payroll report${siteName ? ` - ${siteName}` : ''} - ${month}`;
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
   sheet.mergeCells(3, 1, 3, sheet.columnCount);
-  sheet.getCell('A3').value = "Each date cell shows attendance status and OT hours. Per-day salary shows the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount; net payroll includes adjustments.";
+  sheet.getCell('A3').value = "Each date cell shows attendance status and OT hours. Per-day salary shows the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount.";
   sheet.getRow(3).font = { italic: true, size: 9, color: { argb: 'FF52657A' } };
   const [year, selectedMonth] = month.split('-').map(Number);
   const dateHeaders = Array.from(
@@ -99,12 +93,6 @@ export async function GET(req: Request) {
       row.otRatePaise / 100,
       row.totalOtHours,
       row.otAmountPaise / 100,
-      row.bonusPaise / 100,
-      row.advancesPaise / 100,
-      row.deductionsPaise / 100,
-      row.netPaise / 100,
-      row.paidPaise / 100,
-      row.status,
     ]);
   }
 
@@ -113,7 +101,7 @@ export async function GET(req: Request) {
   for (let day = 0; day < daysInMonth; day++) {
     sheet.getColumn(firstDateColumn + day).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   }
-  for (const offset of [4, 5, 6, 7, 9, 10, 11, 12, 13, 14]) {
+  for (const offset of [4, 5, 6, 7, 9]) {
     sheet.getColumn(firstSummaryColumn + offset).numFmt = '₹#,##0.00';
   }
   sheet.getColumn(firstSummaryColumn + 8).numFmt = '0.00';

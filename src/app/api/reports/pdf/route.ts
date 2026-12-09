@@ -8,6 +8,7 @@ import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
+import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 
 const payrollStatusCode: Record<string, string> = {
   Present: 'P',
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
     reportEmployee = await Employee.findById(session.user.id).select('_id employeeId name companyId').lean();
     if (!reportEmployee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const doc = new jsPDF({ orientation: 'landscape', format: kind === 'payroll' ? 'a3' : 'a4' });
+  const doc = new jsPDF({ orientation: 'landscape', format: 'a3' });
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);
   let selectedCompany = 'Rosterly Workforce';
@@ -72,12 +73,6 @@ export async function GET(req: Request) {
       'OT/hour',
       'Total OT',
       'OT amount',
-      'Bonus',
-      'Advance',
-      'Deductions',
-      'Net payroll',
-      'Paid',
-      'Status',
     ];
     body = rows.map(row => [
       row.employeeId,
@@ -94,19 +89,13 @@ export async function GET(req: Request) {
       `INR ${(row.otRatePaise / 100).toFixed(2)}`,
       row.totalOtHours.toFixed(2),
       `INR ${(row.otAmountPaise / 100).toFixed(2)}`,
-      `INR ${(row.bonusPaise / 100).toFixed(2)}`,
-      `INR ${(row.advancesPaise / 100).toFixed(2)}`,
-      `INR ${(row.deductionsPaise / 100).toFixed(2)}`,
-      `INR ${(row.netPaise / 100).toFixed(2)}`,
-      `INR ${(row.paidPaise / 100).toFixed(2)}`,
-      row.status,
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
-    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Per-day salary is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount; net includes adjustments.";
+    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Per-day salary is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount.";
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);
-    const summaryWidths = [8, 8, 7, 8, 14, 12, 13, 9, 10, 14, 10, 10, 10, 12, 10, 12];
+    const summaryWidths = [8, 8, 7, 8, 14, 12, 13, 9, 10, 14];
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 5.4, halign: 'center' }]),
     );
@@ -117,6 +106,7 @@ export async function GET(req: Request) {
       startY: 30 + noteLines.length * 3.2,
       head: [headers],
       body,
+      rowPageBreak: 'avoid',
       margin: { left: 8, right: 8 },
       styles: { fontSize: 5.5, cellPadding: 0.6, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fontSize: 5, cellPadding: 0.6 },
@@ -131,15 +121,19 @@ export async function GET(req: Request) {
   } else {
     const employee = reportEmployee;
     const filter: any = { date: { $gte: start, $lt: end } };
+    let employees: any[] = [];
     if (employee) {
+      employees = [employee];
       filter.employee = employee._id;
     } else {
       const companyId = selectedCompanyId(req);
-      const companyEmployees = await Employee.find({ companyId }).select('_id employeeId siteName').lean() as any[];
+      const companyEmployees = await Employee.find({ companyId }).select('_id employeeId name siteName').lean() as any[];
+      employees = companyEmployees;
       const employeeId = url.searchParams.get('employeeId');
       if (employeeId) {
         const found = companyEmployees.find(record => record.employeeId === employeeId);
         if (!found) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
+        employees = [found];
         filter.employee = found._id;
         if (requestedSite) filter.$or = [{ siteName: requestedSite }, { siteName: { $exists: false }, employee: found.siteName === requestedSite ? found._id : null }];
       } else {
@@ -150,22 +144,42 @@ export async function GET(req: Request) {
         }
       }
     }
-    const rows = await Attendance.find(filter).populate('employee', 'employeeId name siteName').sort({ date: 1 }).lean() as any[];
+    const attendanceRows = await Attendance.find(filter).sort({ date: 1 }).lean() as any[];
+    if (requestedSite && session.user.role === 'admin') {
+      const employeesWithSiteRecords = new Set(attendanceRows.map(row => String(row.employee)));
+      employees = employees.filter(record => record.siteName === requestedSite || employeesWithSiteRecords.has(String(record._id)));
+    }
+    const { daysInMonth, rows } = buildAttendanceCalendar(employees, attendanceRows, month);
+    const dayColumnStyles = Object.fromEntries(
+      Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 8.5, halign: 'center' }]),
+    );
+    const note = 'Daily cells show attendance status: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.';
+    doc.setFontSize(7);
+    doc.text(note, 8, 30);
     body = rows.map(row => [
-      row.employee?.employeeId,
-      session.user.role === 'admin' ? row.employee?.name : '',
-      session.user.role === 'admin' ? row.siteName || row.employee?.siteName || '' : '',
-      new Date(row.date).toISOString().slice(0, 10),
-      session.user.role === 'admin' ? row.arrivalTime || '' : '',
-      session.user.role === 'admin' ? row.departureTime || '' : '',
-      row.status,
-      (row.otHours || 0).toFixed(2),
+      row.employeeId,
+      session.user.role === 'admin' ? row.name : '',
+      session.user.role === 'admin' ? row.siteName : '',
+      ...row.days.map(status => payrollStatusCode[status] || '-'),
     ]);
     autoTable(doc, {
-      startY: 30,
-      head: [['Employee ID', 'Employee', 'Site', 'Date', 'Arrival', 'Departure', 'Status', 'OT hours']],
+      startY: 34,
+      head: [[
+        'Employee ID',
+        'Employee',
+        'Site',
+        ...Array.from({ length: daysInMonth }, (_, index) => String(index + 1).padStart(2, '0')),
+      ]],
       body,
-      styles: { fontSize: 8 },
+      rowPageBreak: 'avoid',
+      margin: { left: 8, right: 8 },
+      styles: { fontSize: 6.5, cellPadding: 1, overflow: 'linebreak', valign: 'middle' },
+      columnStyles: {
+        0: { cellWidth: 18 },
+        1: { cellWidth: 28 },
+        2: { cellWidth: 22 },
+        ...dayColumnStyles,
+      },
     });
   }
 
