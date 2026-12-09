@@ -14,6 +14,7 @@ const EmployeeSchema = new Schema({
   rates: [{ dailySalaryPaise: Number, otRatePaise: Number, effectiveFrom: Date }],
   passwordHash: { type: String, required: true, select: false }, status: { type: String, enum: ['Active','Inactive'], default: 'Active' }, deletedAt: Date
 }, { timestamps: true });
+EmployeeSchema.index({ companyId: 1, status: 1, deletedAt: 1, siteName: 1, sequence: 1 });
 const AttendanceSchema = new Schema({
   employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true, index: true },
   siteName: { type: String, trim: true, index: true },

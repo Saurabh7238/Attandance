@@ -28,6 +28,7 @@ export default function Dashboard() {
   const [profile, setProfile] = useState<Profile>(null);
   const [date, setDate] = useState(localDay);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     fetch('/api/profile')
@@ -51,7 +52,7 @@ export default function Dashboard() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [date]);
+  }, [date, refreshKey]);
 
   const stats: Stat[] = data ? [
     { label: 'Active employees', value: data.employees, Icon: UserRound, color: 'violet' },
@@ -78,7 +79,7 @@ export default function Dashboard() {
         </nav>
       </aside>
       <section className="main">
-        <header className="topbar"><LogoutButton /></header>
+        <header className="topbar"><button className="button secondary desktop-refresh" disabled={loading} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><LogoutButton /></header>
         <div className="content">
           <h1 className="title">Welcome, {profile?.name || 'Admin'}</h1>
           <p className="eyebrow">Live figures from attendance and payroll records.</p>

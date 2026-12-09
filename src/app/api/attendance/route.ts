@@ -24,9 +24,24 @@ export async function GET(req:Request){
   }
   await connectDB();
   let own:any=null;if(session.user.role==='employee'){own=await Employee.findById(session.user.id).select('_id').lean();if(!own)return NextResponse.json({error:'Unauthorized'},{status:401});}
-  const filter:any={date:{$gte:start,$lt:end}};if(own)filter.employee=own._id;else{const companyId=selectedCompanyId(req),siteName=new URL(req.url).searchParams.get('siteName');if(siteName&&!await siteBelongsToCompany(companyId,siteName))return NextResponse.json({error:'Choose a site belonging to the selected company'},{status:400});const employees=await Employee.find({companyId}).select('_id siteName').lean();const companyEmployeeIds=employees.map((employee:any)=>employee._id);filter.employee={$in:companyEmployeeIds};if(siteName){const legacyEmployeeIds=employees.filter((employee:any)=>employee.siteName===siteName).map((employee:any)=>employee._id);filter.$or=[{siteName},{siteName:{$exists:false},employee:{$in:legacyEmployeeIds}}]}}const rows=await Attendance.find(filter).populate('employee',session.user.role==='admin'?'employeeId name siteName':'employeeId').sort({date:1}).lean();
+  const filter:any={date:{$gte:start,$lt:end}};
+  let dailyEmployees:any[]|null=null;
+  if(own)filter.employee=own._id;
+  else{
+    const companyId=selectedCompanyId(req),siteName=new URL(req.url).searchParams.get('siteName');
+    if(siteName&&!await siteBelongsToCompany(companyId,siteName))return NextResponse.json({error:'Choose a site belonging to the selected company'},{status:400});
+    const includeEmployees=search.get('includeEmployees')==='1';
+    const employeeFilter:any={companyId,...(siteName?{siteName}:{})};
+    if(includeEmployees&&siteName)Object.assign(employeeFilter,{status:'Active',deletedAt:null});
+    const employees=await Employee.find(employeeFilter).select(includeEmployees?'_id employeeId name': '_id siteName').sort(includeEmployees?{sequence:1}:{_id:1}).lean();
+    if(includeEmployees&&siteName)dailyEmployees=employees;
+    const companyEmployeeIds=employees.map((employee:any)=>employee._id);
+    filter.employee={$in:companyEmployeeIds};
+    if(siteName&&!includeEmployees){const legacyEmployeeIds=employees.filter((employee:any)=>employee.siteName===siteName).map((employee:any)=>employee._id);filter.$or=[{siteName},{siteName:{$exists:false},employee:{$in:legacyEmployeeIds}}]}
+  }
+  const rows=await Attendance.find(filter).select('employee date status otHours arrivalTime departureTime employeeConfirmedAt remarks changeReason siteName').populate('employee',session.user.role==='admin'?'employeeId name siteName':'employeeId').sort({date:1}).lean();
   if(session.user.role==='employee')return NextResponse.json(rows.map((r:any)=>({date:r.date,status:r.status,otHours:r.otHours,remarks:r.remarks||'',arrivalTime:r.arrivalTime||'',departureTime:r.departureTime||'',employeeConfirmedAt:r.employeeConfirmedAt||null})));
-  return NextResponse.json(rows.map((record:any)=>{
+  const result=rows.map((record:any)=>{
     const visible={...record};
     delete visible.workplaceHours;
     if(Array.isArray(visible.history))visible.history=visible.history.map((entry:any)=>{
@@ -35,7 +50,9 @@ export async function GET(req:Request){
       return historical;
     });
     return visible;
-  }));
+  });
+  if(dailyEmployees)return NextResponse.json({employees:dailyEmployees,attendance:result});
+  return NextResponse.json(result);
 }
 export async function POST(req:Request){
   const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});

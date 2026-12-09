@@ -26,6 +26,7 @@ export default function AttendancePage() {
   const [siteName, setSiteName] = useState('');
   const [shiftStart, setShiftStart] = useState('09:00');
   const [shiftEnd, setShiftEnd] = useState('18:00');
+  const [refreshKey, setRefreshKey] = useState(0);
 
   async function load(day: string, site: string, signal: AbortSignal) {
     setIsLoading(true);
@@ -34,20 +35,8 @@ export default function AttendancePage() {
     setDirty(false);
     setMessage(`Loading attendance for ${site}…`);
     try {
-      const [employeeResponse, attendanceResponse] = await Promise.all([
-        fetch(`/api/employees?active=1&siteName=${encodeURIComponent(site)}`, { signal }),
-        fetch(`/api/attendance?date=${day}&siteName=${encodeURIComponent(site)}`, { signal }),
-      ]);
+      const attendanceResponse = await fetch(`/api/attendance?date=${day}&siteName=${encodeURIComponent(site)}&includeEmployees=1`, { signal });
       if (signal.aborted) return;
-      if (!employeeResponse.ok) {
-        setEmployees([]);
-        setRows({});
-        setMessage('Sign in as an administrator to load employees.');
-        notify('Sign in as an administrator to load employees.', 'error');
-        return;
-      }
-      const list: Employee[] = await employeeResponse.json();
-      setEmployees(list);
       if (!attendanceResponse.ok) {
         setEmployees([]);
         setRows({});
@@ -55,7 +44,10 @@ export default function AttendancePage() {
         notify('Attendance for this site could not be loaded.', 'error');
         return;
       }
-      const existing: any[] = await attendanceResponse.json();
+      const data = await attendanceResponse.json();
+      const list: Employee[] = data.employees;
+      const existing: any[] = data.attendance;
+      setEmployees(list);
       const byDateAndEmployee = new Map(existing.map(record => [`${record.employee?.employeeId}:${String(record.date).slice(0, 10)}`, record]));
       const serverRows = Object.fromEntries(list.map(employee => {
         const old: any = byDateAndEmployee.get(`${employee.employeeId}:${day}`);
@@ -129,7 +121,7 @@ export default function AttendancePage() {
     const controller = new AbortController();
     void load(date, siteName, controller.signal);
     return () => controller.abort();
-  }, [date, siteName]);
+  }, [date, siteName, refreshKey]);
 
   useEffect(() => {
     if (dirty && Object.keys(rows).length && siteName) localStorage.setItem(draftKey(date, siteName), JSON.stringify(rows));
@@ -233,7 +225,7 @@ export default function AttendancePage() {
         </nav>
       </aside>
       <section className="main">
-        <header className="topbar"><span className="eyebrow">WORKFORCE / ATTENDANCE</span><Link href="/dashboard" className="button secondary">Dashboard</Link></header>
+        <header className="topbar"><span className="eyebrow">WORKFORCE / ATTENDANCE</span><div className="action-list"><button className="button secondary desktop-refresh" disabled={isLoading || isSaving} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><Link href="/dashboard" className="button secondary">Dashboard</Link></div></header>
         <div className="content">
           <h1 className="title">Daily attendance</h1>
           <p className="eyebrow flex w-full min-w-0 max-w-full items-start gap-2">
