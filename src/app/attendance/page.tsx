@@ -253,6 +253,7 @@ export default function AttendancePage() {
             <input className="input" placeholder="Search employee" value={query} onChange={event => setQuery(event.target.value)} />
             <button className="button secondary" disabled={isLoading || isSaving} onClick={() => markAll('Present')}>Mark visible present</button>
             <button className="button secondary" disabled={isLoading || isSaving} onClick={() => { if (confirm('Mark all visible employees absent?')) markAll('Absent'); }}>Mark visible absent</button>
+            <button className="button secondary" disabled={isLoading || isSaving} onClick={() => markAll('Not Marked')}>Mark visible not marked</button>
             <button className="button" disabled={isLoading || isSaving || !employees.length} onClick={save}>
               {isSaving ? 'Saving…' : isLoading ? 'Loading…' : 'Mark Attendance'}
             </button>
