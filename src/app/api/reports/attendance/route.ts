@@ -7,6 +7,7 @@ import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
+import { getAttendanceStatusCode } from '@/lib/attendance-status';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
   sheet.getRow(1).font = { bold: true, size: 16, color: { argb: 'FF17345C' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
-  sheet.getCell('A2').value = `Monthly attendance calendar${siteName ? ` - ${siteName}` : ''} - ${month}`;
+  sheet.getCell('A2').value = `Monthly attendance calendar${siteName ? ` - ${siteName}` : ''} - ${month} (P=Present, A=Absent, H=Holiday, L=Leave)`;
   sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
   const headerRow = sheet.addRow([
@@ -98,7 +99,7 @@ export async function GET(req: Request) {
       row.employeeId,
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
-      ...row.days.map((status: string) => status === 'Present' ? 1 : status === 'Absent' ? 0 : status),
+      ...row.days.map((status: string) => getAttendanceStatusCode(status)),
     ]);
   }
   sheet.eachRow((row, rowNumber) => {

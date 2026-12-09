@@ -9,16 +9,9 @@ import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
 import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
+import { attendanceStatusCode } from '@/lib/attendance-status';
 
-const payrollStatusCode: Record<string, string> = {
-  Present: 'P',
-  'Half Day': 'HD',
-  Absent: 'A',
-  Leave: 'L',
-  'Weekly Off': 'WO',
-  Holiday: 'H',
-  'Not Marked': '-',
-};
+const payrollStatusCode = attendanceStatusCode;
 
 export async function GET(req: Request) {
   const session = await auth();
