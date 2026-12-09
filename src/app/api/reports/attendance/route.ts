@@ -3,7 +3,8 @@ import ExcelJS from 'exceljs';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, Employee } from '@/lib/models';
-import { selectedCompanyId } from '@/lib/companies';
+import { isCompanyId, selectedCompanyId } from '@/lib/companies';
+import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 
 export async function GET(req: Request) {
@@ -19,12 +20,15 @@ export async function GET(req: Request) {
 
   const filter: Record<string, any> = { date: { $gte: start, $lt: end } };
   let siteName: string | null = null;
+  let exportCompany = 'Rosterly Workforce';
   if (session.user.role === 'employee') {
-    const employee = await Employee.findById(session.user.id).select('_id').lean() as any;
+    const employee = await Employee.findById(session.user.id).select('_id companyId').lean() as any;
     if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     filter.employee = employee._id;
+    if (isCompanyId(employee.companyId)) exportCompany = await companyDisplayName(employee.companyId);
   } else {
     const companyId = selectedCompanyId(req);
+    exportCompany = await companyDisplayName(companyId);
     siteName = url.searchParams.get('siteName');
     if (siteName && !await siteBelongsToCompany(companyId, siteName)) {
       return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
@@ -49,16 +53,26 @@ export async function GET(req: Request) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Attendance');
   sheet.columns = [
-    { header: 'Employee ID', key: 'id', width: 18 },
-    { header: 'Employee name', key: 'name', width: 24 },
-    { header: 'Site', key: 'site', width: 22 },
-    { header: 'Date', key: 'date', width: 16 },
-    { header: 'Arrival', key: 'arrival', width: 12 },
-    { header: 'Departure', key: 'departure', width: 12 },
-    { header: 'Status', key: 'status', width: 18 },
-    { header: 'OT hours', key: 'ot', width: 14 },
-    { header: 'Remarks', key: 'remarks', width: 32 },
+    { key: 'id', width: 18 },
+    { key: 'name', width: 24 },
+    { key: 'site', width: 22 },
+    { key: 'date', width: 16 },
+    { key: 'arrival', width: 12 },
+    { key: 'departure', width: 12 },
+    { key: 'status', width: 18 },
+    { key: 'ot', width: 14 },
+    { key: 'remarks', width: 32 },
   ];
+  sheet.mergeCells(1, 1, 1, 9);
+  sheet.getCell('A1').value = exportCompany;
+  sheet.getRow(1).font = { bold: true, size: 16, color: { argb: 'FF17345C' } };
+  sheet.getRow(1).height = 24;
+  sheet.mergeCells(2, 1, 2, 9);
+  sheet.getCell('A2').value = `Monthly attendance report - ${month}`;
+  sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
+  const headerRow = sheet.addRow(['Employee ID', 'Employee name', 'Site', 'Date', 'Arrival', 'Departure', 'Status', 'OT hours', 'Remarks']);
+  headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
   for (const row of rows) {
     sheet.addRow({
       id: row.employee?.employeeId,
@@ -72,10 +86,8 @@ export async function GET(req: Request) {
       remarks: row.remarks || '',
     });
   }
-  sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
-  sheet.autoFilter = 'A1:I1';
-  sheet.views = [{ state: 'frozen', ySplit: 1 }];
+  sheet.autoFilter = 'A3:I3';
+  sheet.views = [{ state: 'frozen', ySplit: 3 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const suffix = siteName ? `-${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';
   return new NextResponse(buffer, {

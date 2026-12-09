@@ -4,7 +4,8 @@ import autoTable from 'jspdf-autotable';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, Employee, Payroll } from '@/lib/models';
-import { companyName, selectedCompanyId } from '@/lib/companies';
+import { isCompanyId, selectedCompanyId } from '@/lib/companies';
+import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { payrollReportSummary } from '@/lib/payroll-report';
 
@@ -25,10 +26,17 @@ export async function GET(req: Request) {
   const [year, selectedMonth] = month.split('-').map(Number);
   const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
   const end = new Date(Date.UTC(year, selectedMonth, 1));
+  let reportEmployee: any = null;
+  if (kind === 'attendance' && session.user.role === 'employee') {
+    reportEmployee = await Employee.findById(session.user.id).select('_id employeeId name companyId').lean();
+    if (!reportEmployee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   const doc = new jsPDF({ orientation: 'landscape' });
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);
-  const selectedCompany = session.user.role === 'admin' ? companyName(selectedCompanyId(req)) : 'Rosterly Workforce';
+  let selectedCompany = 'Rosterly Workforce';
+  if (session.user.role === 'admin') selectedCompany = await companyDisplayName(selectedCompanyId(req));
+  else if (isCompanyId(reportEmployee?.companyId)) selectedCompany = await companyDisplayName(reportEmployee.companyId);
   const requestedSite = url.searchParams.get('siteName');
   if (requestedSite && kind === 'attendance' && session.user.role === 'admin' && !await siteBelongsToCompany(selectedCompanyId(req), requestedSite)) {
     return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
@@ -97,11 +105,7 @@ export async function GET(req: Request) {
       },
     });
   } else {
-    let employee: any = null;
-    if (session.user.role === 'employee') {
-      employee = await Employee.findById(session.user.id).select('_id employeeId name').lean();
-      if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const employee = reportEmployee;
     const filter: any = { date: { $gte: start, $lt: end } };
     if (employee) {
       filter.employee = employee._id;
