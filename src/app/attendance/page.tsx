@@ -125,21 +125,26 @@ export default function AttendancePage() {
       notify('Choose a site before marking attendance.', 'error');
       return;
     }
-    const employeeById = new Map(employees.map(employee => [employee.employeeId, employee]));
-    const missingOTReason = Object.values(rows).find(row => row.manualOT && Number(row.otHours || 0) > 0 && !row.otReason?.trim());
+    const missingOTReason = employees.find(employee => {
+      const row = rows[employee.employeeId];
+      return row?.manualOT && Number(row.otHours || 0) > 0 && !row.otReason?.trim();
+    });
     if (missingOTReason) {
-      notify(`Add a reason for ${employeeById.get(missingOTReason.employeeId)?.name || missingOTReason.employeeId}'s positive OT hours.`, 'error');
+      notify(`Add a reason for ${missingOTReason.name}'s positive OT hours.`, 'error');
       return;
     }
-    const payload = Object.values(rows).map(row => ({
-      employeeId: row.employeeId,
-      date,
-      status: row.status,
-      arrivalTime: row.arrivalTime,
-      departureTime: row.departureTime,
-      remarks: row.remarks,
-      ...(row.manualOT ? { otHours: Number(row.otHours || 0), otReason: row.otReason } : {}),
-    }));
+    const payload = employees.map(employee => {
+      const row = rows[employee.employeeId];
+      return {
+        employeeId: employee.employeeId,
+        date,
+        status: row?.status || 'Not Marked',
+        arrivalTime: row?.arrivalTime || '',
+        departureTime: row?.departureTime || '',
+        remarks: row?.remarks || '',
+        ...(row?.manualOT ? { otHours: Number(row.otHours || 0), otReason: row.otReason } : {}),
+      };
+    });
     try {
       const response = await fetch(`/api/attendance?siteName=${encodeURIComponent(siteName)}`, {
         method: 'POST',

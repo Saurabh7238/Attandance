@@ -27,7 +27,16 @@ export async function GET(req:Request){
   }));
 }
 export async function POST(req:Request){
-  const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});const parsed=z.array(item).min(1).max(500).safeParse(await req.json());if(!parsed.success)return NextResponse.json({error:parsed.error.issues[0]?.message||'Invalid attendance rows',details:parsed.error.flatten()},{status:400});
+  const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});
+  const body=await req.json(),parsed=z.array(item).min(1).max(500).safeParse(body);
+  if(!parsed.success){
+    const issue=parsed.error.issues[0],rowIndex=typeof issue?.path[0]==='number'?issue.path[0]:undefined;
+    const row=Array.isArray(body)&&rowIndex!==undefined?body[rowIndex]:null;
+    const employeeId=row&&typeof row==='object'&&'employeeId'in row&&typeof row.employeeId==='string'?` (${row.employeeId})`:'';
+    const rowLabel=rowIndex===undefined?'':`row ${rowIndex+1}${employeeId} `;
+    const field=issue.path.slice(rowIndex===undefined?0:1).join('.')||'payload';
+    return NextResponse.json({error:`${rowLabel}${field}: ${issue.message}`,details:parsed.error.flatten()},{status:400});
+  }
   const unique=new Set(parsed.data.map(x=>`${x.employeeId}:${day(x.date).toISOString()}`));if(unique.size!==parsed.data.length)return NextResponse.json({error:'Duplicate employee/date rows in this save'},{status:400});
   await connectDB();const companyId=selectedCompanyId(req),siteName=new URL(req.url).searchParams.get('siteName');if(!siteName||!await siteBelongsToCompany(companyId,siteName))return NextResponse.json({error:'Choose a valid attendance site'},{status:400});const ids=[...new Set(parsed.data.map(x=>x.employeeId))];const employees=await Employee.find({employeeId:{$in:ids},companyId,siteName,deletedAt:null}).select('_id employeeId joiningDate leavingDate status').lean();const byId=new Map(employees.map((e:any)=>[e.employeeId,e]));if(ids.some(id=>!byId.has(id)))return NextResponse.json({error:'One or more employees are not assigned to the selected company and site'},{status:400});
   const ops=[];const auditItems=[];
