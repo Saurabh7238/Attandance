@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   if (!(await Counter.exists({key:'employee'}))) { try { await Counter.create({key:'employee',value:Math.max(1000,last?.sequence??1000)}); } catch { /* another request initialized the counter */ } }
   const counter = await Counter.findOneAndUpdate({key:'employee'},{$inc:{value:1}},{upsert:true,new:true});
   const sequence = counter.value;
-  const password = randomBytes(12).toString('base64url');
+  const password = String(randomInt(1_000_000_000, 10_000_000_000));
   const { name, mobile, joiningDate, dailySalaryPaise } = parsed.data;
   const otRatePaise = Math.round(dailySalaryPaise / 8);
   const employee = await Employee.create({ ...parsed.data, otRatePaise, email: parsed.data.email || undefined, sequence, employeeId: `EMP-${sequence}`, passwordHash: await bcrypt.hash(password, 12), rates: [{ dailySalaryPaise, otRatePaise, effectiveFrom: joiningDate }] });
@@ -42,7 +42,26 @@ export async function POST(req: Request) {
   return NextResponse.json({ employee: { employeeId: employee.employeeId, name, mobile, joiningDate, status: employee.status, companyId: employee.companyId }, credentials: { employeeId: employee.employeeId, password } }, { status: 201 });
 }
 
-const updateForm = z.object({ employeeId:z.string().min(1), name:z.string().trim().min(1).max(120).optional(), mobile:z.string().trim().min(7).max(20).optional(), email:z.string().email().optional().or(z.literal('')), designation:z.string().max(80).optional(), companyId:z.string().refine(isCompanyId, 'Choose a company').optional(), siteName:z.string().trim().min(1).max(100).optional(), joiningDate:z.coerce.date().optional(), leavingDate:z.coerce.date().optional().nullable(), dailySalaryPaise:z.number().int().nonnegative().optional(), effectiveFrom:z.coerce.date().optional(), status:z.enum(['Active','Inactive']).optional() });
+const updateForm = z.object({
+  employeeId:z.string().min(1),
+  name:z.string().trim().min(1).max(120).optional(),
+  mobile:z.string().trim().min(7).max(20).optional(),
+  email:z.string().email().optional().or(z.literal('')),
+  aadhaar:z.string().trim().regex(/^\d{12}$/, 'Aadhar number must contain 12 digits').optional().or(z.literal('')),
+  bankAccountNumber:z.string().trim().regex(/^\d{6,18}$/, 'Account number must contain 6 to 18 digits').optional().or(z.literal('')),
+  bankAccountHolderName:z.string().trim().min(1).max(120).optional().or(z.literal('')),
+  bankName:z.string().trim().min(1).max(120).optional().or(z.literal('')),
+  bankBranch:z.string().trim().min(1).max(120).optional().or(z.literal('')),
+  ifscCode:z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid 11-character IFSC code').optional().or(z.literal('')),
+  designation:z.string().max(80).optional(),
+  companyId:z.string().refine(isCompanyId, 'Choose a company').optional(),
+  siteName:z.string().trim().min(1).max(100).optional(),
+  joiningDate:z.coerce.date().optional(),
+  leavingDate:z.coerce.date().optional().nullable(),
+  dailySalaryPaise:z.number().int().nonnegative().optional(),
+  effectiveFrom:z.coerce.date().optional(),
+  status:z.enum(['Active','Inactive']).optional(),
+});
 export async function PATCH(req:Request){
   const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});
   const parsed=updateForm.safeParse(await req.json());if(!parsed.success)return NextResponse.json({error:'Invalid employee update',details:parsed.error.flatten()},{status:400});
@@ -53,8 +72,13 @@ export async function PATCH(req:Request){
   const previous={name:employee.name,mobile:employee.mobile,status:employee.status,companyId:employee.companyId,siteName:employee.siteName,dailySalaryPaise:employee.dailySalaryPaise,otRatePaise:employee.otRatePaise};
   const rateChanged=changes.dailySalaryPaise!==undefined&&changes.dailySalaryPaise!==employee.dailySalaryPaise;
   if(rateChanged){employee.rates=employee.rates||[];const rawEffective=changes.effectiveFrom||new Date();const effectiveFrom=new Date(Date.UTC(rawEffective.getUTCFullYear(),rawEffective.getUTCMonth(),rawEffective.getUTCDate()));if(employee.rates.some((r:any)=>new Date(r.effectiveFrom).getTime()===effectiveFrom.getTime()))return NextResponse.json({error:'A rate already exists for that effective date'},{status:409});const dailySalaryPaise=changes.dailySalaryPaise??employee.dailySalaryPaise;const otRatePaise=Math.round(dailySalaryPaise/8);employee.rates.push({dailySalaryPaise,otRatePaise,effectiveFrom});employee.dailySalaryPaise=dailySalaryPaise;employee.otRatePaise=otRatePaise;}
-  const {dailySalaryPaise,effectiveFrom,...other}=changes;Object.assign(employee,other);if(other.email==='')employee.email=undefined as any;await employee.save();if(previous.companyId!==employee.companyId&&employee.companyId)await CorrectionRequest.updateMany({employee:employee._id},{$set:{companyId:employee.companyId}});
-  await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated:changes}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
+  const {dailySalaryPaise,effectiveFrom,...other}=changes;Object.assign(employee,other);
+  if(other.email==='')employee.email=undefined as any;
+  const optionalSensitiveFields=['aadhaar','bankAccountNumber','bankAccountHolderName','bankName','bankBranch','ifscCode'] as const;
+  optionalSensitiveFields.forEach(field=>{if(other[field]==='')employee[field]=undefined;});
+  await employee.save();if(previous.companyId!==employee.companyId&&employee.companyId)await CorrectionRequest.updateMany({employee:employee._id},{$set:{companyId:employee.companyId}});
+  const updated=Object.fromEntries(Object.entries(changes).filter(([field])=>!optionalSensitiveFields.includes(field as typeof optionalSensitiveFields[number])));
+  await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
 }
 export async function DELETE(req: Request) {
   const session = await auth();

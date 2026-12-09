@@ -6,6 +6,18 @@ import { connectDB } from '@/lib/db';
 import { Employee, AuditLog, Setting } from '@/lib/models';
 import { companies, companySettingKey, isCompanyId } from '@/lib/companies';
 
+const profileDetails = z.object({
+  name: z.string().trim().min(1).max(120),
+  mobile: z.string().trim().min(7).max(20),
+  email: z.string().trim().email().max(254),
+  aadhaar: z.string().trim().regex(/^\d{12}$/, 'Aadhar number must contain 12 digits'),
+  bankAccountNumber: z.string().trim().regex(/^\d{6,18}$/, 'Account number must contain 6 to 18 digits'),
+  bankAccountHolderName: z.string().trim().min(1).max(120),
+  bankName: z.string().trim().min(1).max(120),
+  bankBranch: z.string().trim().min(1).max(120),
+  ifscCode: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid 11-character IFSC code'),
+});
+
 export async function GET() {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -17,7 +29,7 @@ export async function GET() {
   const settingKeys = [...companies.map(company => companySettingKey('application', company.id)), 'application'];
   const [employee, settings] = await Promise.all([
     Employee.findById(session.user.id)
-      .select('employeeId name mobile email designation joiningDate status dailySalaryPaise otRatePaise companyId')
+      .select('employeeId name mobile email aadhaar bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode designation joiningDate status dailySalaryPaise otRatePaise companyId')
       .lean() as any,
     Setting.find({ key: { $in: settingKeys } }).select('key value').lean() as any,
   ]);
@@ -36,6 +48,23 @@ export async function GET() {
     name: employee.name,
     mobile: employee.mobile,
     email: employee.email,
+    aadhaar: employee.aadhaar,
+    bankAccountNumber: employee.bankAccountNumber,
+    bankAccountHolderName: employee.bankAccountHolderName,
+    bankName: employee.bankName,
+    bankBranch: employee.bankBranch,
+    ifscCode: employee.ifscCode,
+    profileComplete: Boolean(
+      employee.name
+      && employee.mobile
+      && employee.email
+      && employee.aadhaar
+      && employee.bankAccountNumber
+      && employee.bankAccountHolderName
+      && employee.bankName
+      && employee.bankBranch
+      && employee.ifscCode
+    ),
     designation: employee.designation,
     joiningDate: employee.joiningDate,
     status: employee.status,
@@ -47,10 +76,31 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const session = await auth();
   if (session?.user?.role !== 'employee') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const body = await req.json();
+  if (!('currentPassword' in body)) {
+    const parsed = profileDetails.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: 'Enter valid personal and bank details', details: parsed.error.flatten() }, { status: 400 });
+
+    await connectDB();
+    const employee = await Employee.findById(session.user.id);
+    if (!employee) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
+    Object.assign(employee, parsed.data);
+    await employee.save();
+    await AuditLog.create({
+      actor: employee.employeeId,
+      action: 'employee.profile-update',
+      entity: 'Employee',
+      entityId: String(employee._id),
+      companyId: employee.companyId,
+      changes: { fields: Object.keys(parsed.data) },
+    });
+    return NextResponse.json({ updated: true, profile: parsed.data });
+  }
+
   const parsed = z.object({
     currentPassword: z.string().min(1),
-    newPassword: z.string().min(12).max(128),
-  }).safeParse(await req.json());
+    newPassword: z.string().regex(/^\d{6,14}$/, 'Password must contain 6 to 14 digits'),
+  }).safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: 'New password must contain at least 12 characters' }, { status: 400 });
 
   await connectDB();

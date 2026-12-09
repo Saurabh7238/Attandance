@@ -61,22 +61,27 @@ export async function GET(req: Request) {
     const headers = [
       'Employee ID',
       'Name',
+      'Salary/day',
       'Site',
-      ...Array.from({ length: daysInMonth }, (_, index) => String(index + 1).padStart(2, '0')),
+      ...Array.from({ length: daysInMonth }, (_, index) => {
+        const date = new Date(Date.UTC(year, selectedMonth - 1, index + 1));
+        return `${String(index + 1).padStart(2, '0')}/${String(selectedMonth).padStart(2, '0')}/${year}`;
+      }),
       'Total days',
       'Present',
       'Half',
       'Absent',
       'Attendance salary',
-      'Per-day salary',
-      'Total salary',
       'OT/hour',
       'Total OT',
       'OT amount',
+      'Advance',
+      'Total salary',
     ];
     body = rows.map(row => [
       row.employeeId,
       row.name,
+      `INR ${(row.perDaySalaryPaise / 100).toFixed(2)}`,
       row.siteName,
       ...row.days.map(day => `${payrollStatusCode[day.status] || '-'}\n${day.otHours ? day.otHours.toFixed(2) : '0'}`),
       row.totalDays,
@@ -84,23 +89,23 @@ export async function GET(req: Request) {
       row.half,
       row.absent,
       `INR ${(row.attendancePayPaise / 100).toFixed(2)}`,
-      `INR ${(row.perDaySalaryPaise / 100).toFixed(2)}`,
-      `INR ${(row.grossPaise / 100).toFixed(2)}`,
       `INR ${(row.otRatePaise / 100).toFixed(2)}`,
       row.totalOtHours.toFixed(2),
       `INR ${(row.otAmountPaise / 100).toFixed(2)}`,
+      `INR ${(row.advancesPaise / 100).toFixed(2)}`,
+      `INR ${(row.netPaise / 100).toFixed(2)}`,
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
-    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Per-day salary is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary = attendance salary + OT amount.";
+    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions after subtracting advances.";
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);
-    const summaryWidths = [8, 8, 7, 8, 14, 12, 13, 9, 10, 14];
+    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 14, 10, 14];
     const dayColumnStyles = Object.fromEntries(
-      Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 5.4, halign: 'center' }]),
+      Array.from({ length: daysInMonth }, (_, index) => [index + 4, { cellWidth: 5.4, halign: 'center' }]),
     );
     const summaryColumnStyles = Object.fromEntries(
-      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 3, { cellWidth, halign: 'right' }]),
+      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 4, { cellWidth, halign: 'right' }]),
     );
     autoTable(doc, {
       startY: 30 + noteLines.length * 3.2,
@@ -112,10 +117,12 @@ export async function GET(req: Request) {
       headStyles: { fontSize: 5, cellPadding: 0.6 },
       columnStyles: {
         0: { cellWidth: 16 },
-        1: { cellWidth: 25 },
-        2: { cellWidth: 18 },
+        1: { cellWidth: 25, textColor: [49, 87, 213], fontStyle: 'bold' },
+        2: { cellWidth: 14 },
+        3: { cellWidth: 18 },
         ...dayColumnStyles,
         ...summaryColumnStyles,
+        [headers.length - 1]: { cellWidth: 14, halign: 'right', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
       },
     });
   } else {

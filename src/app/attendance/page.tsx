@@ -106,7 +106,13 @@ export default function AttendancePage() {
       })
       .then(data => {
         setSites(data.sites);
-        const requestedSite = new URLSearchParams(window.location.search).get('siteName');
+        const params = new URLSearchParams(window.location.search);
+        const requestedSite = params.get('siteName');
+        const requestedDate = params.get('date');
+        if (requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+          const parsed = new Date(`${requestedDate}T00:00:00Z`);
+          if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === requestedDate) setDate(requestedDate);
+        }
         setSiteName(current => current || (requestedSite && data.sites.includes(requestedSite) ? requestedSite : data.sites[0]) || '');
       })
       .catch(() => notify('Could not load sites. Attendance site selection is unavailable.', 'error'));
@@ -147,18 +153,21 @@ export default function AttendancePage() {
     [employees, query],
   );
 
-  function markAll(status: string) {
-    setDirty(true);
-    setRows(current => ({
-      ...current,
+  async function markAll(status: string) {
+    if (isSaving || isLoading || !employees.length) return;
+    const nextRows = {
+      ...rows,
       ...Object.fromEntries(visible.map(employee => [
         employee.employeeId,
-        { ...current[employee.employeeId], status, manualOT: false, otHours: undefined, otReason: '' },
+        { ...rows[employee.employeeId], status, manualOT: false, otHours: undefined, otReason: '' },
       ])),
-    }));
+    };
+    setDirty(true);
+    setRows(nextRows);
+    await saveRows(nextRows);
   }
 
-  async function save() {
+  async function saveRows(rowsToSave: Record<string, Row>) {
     if (isSaving || isLoading) return;
     if (!siteName) {
       notify('Choose a site before marking attendance.', 'error');
@@ -166,7 +175,7 @@ export default function AttendancePage() {
     }
     setIsSaving(true);
     const payload = employees.map(employee => {
-      const row = rows[employee.employeeId];
+      const row = rowsToSave[employee.employeeId];
       return {
         employeeId: employee.employeeId,
         date,
@@ -201,6 +210,10 @@ export default function AttendancePage() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function save() {
+    await saveRows(rows);
   }
 
   const counts = Object.values(rows).reduce((summary, row) => {

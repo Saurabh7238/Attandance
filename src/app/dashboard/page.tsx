@@ -6,6 +6,7 @@ import { CircleHelp, Clock3, UserCheck, UserRound, UserX, type LucideIcon } from
 import { LogoutButton } from '../logout-button';
 
 type DashboardData = {
+  date: string;
   employees: number;
   present: number;
   notMarked: number;
@@ -17,25 +18,46 @@ type DashboardData = {
 
 type Profile = { name?: string; email?: string } | null;
 type Stat = { label: string; value: number; Icon: LucideIcon; color: string };
+const localDay = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [profile, setProfile] = useState<Profile>(null);
+  const [date, setDate] = useState(localDay);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/dashboard')
-      .then(response => response.ok ? response.json() : null)
-      .then(setData);
     fetch('/api/profile')
       .then(response => response.ok ? response.json() : null)
       .then(setProfile);
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setData(null);
+    fetch(`/api/dashboard?date=${encodeURIComponent(date)}`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(result => {
+        if (!controller.signal.aborted) setData(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setData(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [date]);
+
   const stats: Stat[] = data ? [
     { label: 'Active employees', value: data.employees, Icon: UserRound, color: 'violet' },
-    { label: 'Present today', value: data.present, Icon: UserCheck, color: 'teal' },
+    { label: 'Present', value: data.present, Icon: UserCheck, color: 'teal' },
     { label: 'Not marked', value: data.notMarked, Icon: CircleHelp, color: 'amber' },
-    { label: 'Absent today', value: data.absent, Icon: UserX, color: 'pink' },
+    { label: 'Absent', value: data.absent, Icon: UserX, color: 'pink' },
     { label: 'Half day', value: data.half, Icon: Clock3, color: 'blue' },
   ] : [];
 
@@ -60,8 +82,13 @@ export default function Dashboard() {
         <div className="content">
           <h1 className="title">Welcome, {profile?.name || 'Admin'}</h1>
           <p className="eyebrow">Live figures from attendance and payroll records.</p>
+          <div className="toolbar" style={{ marginTop: 18, marginBottom: 0 }}>
+            <label className="metric-label">Attendance date
+              <input className="input" type="date" value={date} disabled={loading} onChange={event => { if (event.target.value) setDate(event.target.value); }} />
+            </label>
+          </div>
           {data ? (
-            <section className="dashboard-stats" aria-label="Today's workforce summary">
+            <section className="dashboard-stats" aria-label={`Workforce summary for ${data.date}`}>
               {stats.map(({ label, value, Icon, color }) => (
                 <article className="dashboard-stat card" key={label} title={label} aria-label={`${label}: ${value}`}>
                   <Icon className={`dashboard-stat-icon ${color}`} size={25} strokeWidth={2.2} aria-hidden="true" />
@@ -71,14 +98,14 @@ export default function Dashboard() {
               ))}
             </section>
           ) : (
-            <div className="dashboard-stats-loading" role="status">Loading today&apos;s summary…</div>
+            <div className="dashboard-stats-loading" role="status">Loading attendance summary…</div>
           )}
           {data && (
             <section className="card" style={{ marginBottom: 20 }}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="section-title !mb-1">Site attendance and reminders</h2>
-                  <p className="eyebrow !m-0">Sites with unmarked attendance are highlighted for today.</p>
+                  <p className="eyebrow !m-0">Sites with unmarked attendance are highlighted for {data.date}.</p>
                 </div>
                 <Link className="button secondary" href="/attendance">Open attendance</Link>
               </div>
@@ -90,7 +117,7 @@ export default function Dashboard() {
                       <tr key={site.site}>
                         <td><b>{site.site}</b></td><td>{site.employees}</td><td>{site.present}</td><td>{site.absent}</td>
                         <td>{site.half}</td><td>{site.notMarked}</td><td>{site.monthlyOT.toFixed(2)} h</td>
-                        <td><Link className={`badge ${site.notMarked ? 'amber' : 'green'}`} href={`/attendance?siteName=${encodeURIComponent(site.site)}`}>
+                        <td><Link className={`badge ${site.notMarked ? 'amber' : 'green'}`} href={`/attendance?siteName=${encodeURIComponent(site.site)}&date=${encodeURIComponent(data.date)}`}>
                           {site.notMarked ? `Mark ${site.notMarked} employees` : 'Marked'}
                         </Link></td>
                       </tr>
@@ -104,7 +131,7 @@ export default function Dashboard() {
           )}
           <div className="grid section-grid">
             <article className="card">
-              <h2 className="section-title">Today&apos;s attendance</h2>
+              <h2 className="section-title">Attendance for {data?.date || date}</h2>
               {data && [
                 ['Present', data.present, 'green'],
                 ['Absent', data.absent, ''],

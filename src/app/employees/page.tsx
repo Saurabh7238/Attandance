@@ -6,7 +6,27 @@ import { notify } from '@/lib/toast';
 import { companies } from '@/lib/companies';
 
 type Rate = { _id: string; dailySalaryPaise: number; otRatePaise: number; effectiveFrom: string };
-type Employee = { employeeId: string; name: string; mobile: string; joiningDate: string; dailySalaryPaise: number; otRatePaise: number; status: string; deletedAt?: string | null; companyId?: string; siteName?: string; designation?: string; email?: string; rates?: Rate[] };
+type Employee = {
+  employeeId: string;
+  name: string;
+  mobile: string;
+  joiningDate: string;
+  dailySalaryPaise: number;
+  otRatePaise: number;
+  status: string;
+  deletedAt?: string | null;
+  companyId?: string;
+  siteName?: string;
+  designation?: string;
+  email?: string;
+  aadhaar?: string;
+  bankAccountNumber?: string;
+  bankAccountHolderName?: string;
+  bankName?: string;
+  bankBranch?: string;
+  ifscCode?: string;
+  rates?: Rate[];
+};
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 const otherSite = '__other';
@@ -59,7 +79,25 @@ export default function Employees() {
         setSiteSelection(siteName);
         setNewSiteName('');
       }
-      const r = await fetch('/api/employees', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employeeId: selected.employeeId, name: f.get('name'), mobile: f.get('mobile'), email: f.get('email'), designation: f.get('designation'), companyId: editCompanyId, siteName }) });
+      const r = await fetch('/api/employees', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: selected.employeeId,
+          name: f.get('name'),
+          mobile: f.get('mobile'),
+          email: f.get('email'),
+          aadhaar: f.get('aadhaar'),
+          bankAccountNumber: f.get('bankAccountNumber'),
+          bankAccountHolderName: f.get('bankAccountHolderName'),
+          bankName: f.get('bankName'),
+          bankBranch: f.get('bankBranch'),
+          ifscCode: f.get('ifscCode'),
+          designation: f.get('designation'),
+          companyId: editCompanyId,
+          siteName,
+        }),
+      });
       const data = await r.json();
       if (!r.ok) { notify(data.error || 'Employee update failed.', 'error'); return; }
       notify('Employee details saved.'); await load();
@@ -117,7 +155,25 @@ export default function Employees() {
       {resetCredentials && <section className="card credentials-card"><b>New employee credentials</b><p><code>{resetCredentials}</code></p><button className="button secondary" onClick={copyReset}>Copy credentials</button></section>}
       <div className="card"><div className="table-wrap"><table className="table"><thead><tr><th>EMPLOYEE</th><th>COMPANY</th><th>SITE</th><th>MOBILE</th><th>JOINED</th><th>DAILY RATE</th><th>OT RATE (DAILY / 8)</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{rows.map(e => <tr key={e.employeeId}><td><b>{e.name}</b><br /><span className="eyebrow">{e.employeeId}{e.designation ? ` · ${e.designation}` : ''}</span></td><td>{companies.find(company => company.id === e.companyId)?.name || <span className="badge amber">Unassigned</span>}</td><td>{e.siteName || <span className="badge amber">Unassigned</span>}</td><td>{e.mobile}</td><td>{new Date(e.joiningDate).toLocaleDateString()}</td><td><span className="salary-chip">{inr(e.dailySalaryPaise)}<small> / day</small></span></td><td>{inr(Math.round(e.dailySalaryPaise / 8))}<small> / hour</small></td><td><span className={`badge ${e.deletedAt ? 'rose' : e.status === 'Active' ? 'green' : 'rose'}`}>{e.deletedAt ? 'Deleted' : e.status}</span></td><td><div className="action-list">{!e.deletedAt && <><button className="button secondary" onClick={() => openEmployee(e)}>Edit &amp; salary</button><button className="button secondary" onClick={() => reset(e.employeeId)}>Reset password</button></>}<button className="button danger" onClick={() => deleteEmployee(e.employeeId)}>Delete permanently</button></div></td></tr>)}</tbody></table>{!rows.length && <p style={{ padding: 28, textAlign: 'center', color: '#738099' }}>{message || 'No employees match this filter.'}</p>}</div></div>
       {selected && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}><section className="salary-modal" role="dialog" aria-modal="true" aria-labelledby="employee-modal-title"><div className="modal-head"><div><span className="eyebrow">{selected.employeeId}</span><h2 id="employee-modal-title" className="section-title">Employee &amp; salary settings</h2></div><button className="button secondary" onClick={() => setSelected(null)}>Close</button></div>
-        <form className="modal-form" onSubmit={saveProfile}><label className="metric-label">Full name<input className="input" name="name" defaultValue={selected.name} required /></label><label className="metric-label">Mobile<input className="input" name="mobile" defaultValue={selected.mobile} required /></label><label className="metric-label">Email<input className="input" name="email" type="email" defaultValue={selected.email || ''} /></label><label className="metric-label">Designation<input className="input" name="designation" defaultValue={selected.designation || ''} /></label><label className="metric-label">Company<select className="input" name="companyId" value={editCompanyId} onChange={event => { setEditCompanyId(event.target.value); setSiteSelection(''); setNewSiteName(''); fetch(`/api/sites?companyId=${encodeURIComponent(event.target.value)}`).then(response => response.ok ? response.json() : Promise.reject()).then(data => setSiteOptions(data.sites)).catch(() => { setSiteOptions([]); notify('Site list could not be loaded.', 'error'); }); }} required><option value="" disabled>Choose company</option>{companies.map(company=><option key={company.id} value={company.id}>{company.name}</option>)}</select><small>Changing company also changes where this employee&apos;s attendance and payroll history appears.</small></label><label className="metric-label">Site<select className="input" value={siteSelection} onChange={event => setSiteSelection(event.target.value)} required disabled={!editCompanyId}><option value="" disabled>Choose site</option>{siteOptions.map(site=><option key={site} value={site}>{site}</option>)}<option value={otherSite}>Other — add a site</option></select></label>{siteSelection === otherSite && <label className="metric-label">New site name<input className="input" value={newSiteName} onChange={event => setNewSiteName(event.target.value)} required maxLength={100} /></label>}<button className="button" disabled={busy}>Save employee details</button></form>
+        <form className="modal-form" onSubmit={saveProfile}>
+          <h3 className="section-title" style={{ gridColumn: '1/-1', margin: '8px 0 0' }}>Personal details</h3>
+          <label className="metric-label">Full name<input className="input" name="name" defaultValue={selected.name} required /></label>
+          <label className="metric-label">Mobile<input className="input" name="mobile" defaultValue={selected.mobile} required /></label>
+          <label className="metric-label">Email<input className="input" name="email" type="email" defaultValue={selected.email || ''} /></label>
+          <label className="metric-label">Aadhar number<input className="input" name="aadhaar" inputMode="numeric" pattern="[0-9]{12}" defaultValue={selected.aadhaar || ''} maxLength={12} placeholder="12 digits" /></label>
+          <label className="metric-label">Designation<input className="input" name="designation" defaultValue={selected.designation || ''} /></label>
+          <h3 className="section-title" style={{ gridColumn: '1/-1', margin: '8px 0 0' }}>Bank details</h3>
+          <label className="metric-label">Account number<input className="input" name="bankAccountNumber" inputMode="numeric" pattern="[0-9]{6,18}" defaultValue={selected.bankAccountNumber || ''} minLength={6} maxLength={18} /></label>
+          <label className="metric-label">Account holder name<input className="input" name="bankAccountHolderName" defaultValue={selected.bankAccountHolderName || ''} maxLength={120} /></label>
+          <label className="metric-label">Bank name<input className="input" name="bankName" defaultValue={selected.bankName || ''} maxLength={120} /></label>
+          <label className="metric-label">Branch<input className="input" name="bankBranch" defaultValue={selected.bankBranch || ''} maxLength={120} /></label>
+          <label className="metric-label">IFSC code<input className="input" name="ifscCode" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" defaultValue={selected.ifscCode || ''} minLength={11} maxLength={11} placeholder="11 characters" /></label>
+          <h3 className="section-title" style={{ gridColumn: '1/-1', margin: '8px 0 0' }}>Assignment</h3>
+          <label className="metric-label">Company<select className="input" name="companyId" value={editCompanyId} onChange={event => { setEditCompanyId(event.target.value); setSiteSelection(''); setNewSiteName(''); fetch(`/api/sites?companyId=${encodeURIComponent(event.target.value)}`).then(response => response.ok ? response.json() : Promise.reject()).then(data => setSiteOptions(data.sites)).catch(() => { setSiteOptions([]); notify('Site list could not be loaded.', 'error'); }); }} required><option value="" disabled>Choose company</option>{companies.map(company=><option key={company.id} value={company.id}>{company.name}</option>)}</select><small>Changing company also changes where this employee&apos;s attendance and payroll history appears.</small></label>
+          <label className="metric-label">Site<select className="input" value={siteSelection} onChange={event => setSiteSelection(event.target.value)} required disabled={!editCompanyId}><option value="" disabled>Choose site</option>{siteOptions.map(site=><option key={site} value={site}>{site}</option>)}<option value={otherSite}>Other — add a site</option></select></label>
+          {siteSelection === otherSite && <label className="metric-label">New site name<input className="input" value={newSiteName} onChange={event => setNewSiteName(event.target.value)} required maxLength={100} /></label>}
+          <button className="button" disabled={busy}>Save employee details</button>
+        </form>
         <div className="rate-panel"><div className="rate-panel-title"><div><span className="eyebrow">PAY HISTORY</span><h3 className="section-title">Salary rates</h3></div><span className="badge blue">{rates.length} records</span></div><div className="rate-history">{rates.map(rate => <div className="rate-item" key={rate._id}><div><b>{inr(rate.dailySalaryPaise)} <small>/ day</small></b><span>{inr(Math.round(rate.dailySalaryPaise / 8))} / OT hour (daily / 8)</span></div><div><span className="eyebrow">Effective {new Date(rate.effectiveFrom).toLocaleDateString()}</span><div className="action-list"><button className="button tiny secondary" type="button" onClick={() => editRate(rate)}>Edit</button><button className="button tiny danger" type="button" onClick={() => deleteRate(rate)}>Delete</button></div></div></div>)}{!rates.length && <p className="eyebrow">No salary history found.</p>}</div></div>
         <form className="rate-form" onSubmit={saveRate}><h4>{rateId ? 'Update salary rate' : 'Add a salary rate'}</h4><label className="metric-label">Daily salary (INR)<input className="input" type="number" min="0" step=".01" value={daily} onChange={e => setDaily(e.target.value)} required /></label><p className="metric-note">OT pay per hour is daily salary divided by 8.</p><label className="metric-label">Effective from<input className="input" type="date" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} required /></label><div className="action-list"><button className="button" disabled={busy}>{rateId ? 'Save rate changes' : 'Add salary rate'}</button>{rateId && <button className="button secondary" type="button" onClick={() => { setRateId(''); setEffectiveFrom(today()); }}>Cancel edit</button>}</div></form>
       </section></div>}

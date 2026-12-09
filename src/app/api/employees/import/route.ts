@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -157,7 +157,7 @@ export async function POST(req: Request) {
     }
     const counter = await Counter.findOneAndUpdate({ key: 'employee' }, { $inc: { value: 1 } }, { upsert: true, new: true });
     const employeeId = `EMP-${counter.value}`;
-    const password = randomBytes(12).toString('base64url');
+    const password = String(randomInt(1_000_000_000, 10_000_000_000));
     const otRatePaise = Math.round(row.data.dailySalaryPaise / 8);
     await Employee.create({
       ...row.data,

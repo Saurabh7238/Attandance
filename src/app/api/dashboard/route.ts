@@ -9,17 +9,30 @@ export async function GET(req: Request) {
   const session = await auth();
   if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const companyId = selectedCompanyId(req);
+  const dateValue = new URL(req.url).searchParams.get('date');
+  let selectedDate: Date;
+  if (dateValue) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+      return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 });
+    }
+    const [year, month, day] = dateValue.split('-').map(Number);
+    selectedDate = new Date(Date.UTC(year, month - 1, day));
+    if (selectedDate.toISOString().slice(0, 10) !== dateValue) {
+      return NextResponse.json({ error: 'date must be a valid calendar date' }, { status: 400 });
+    }
+  } else {
+    const now = new Date();
+    selectedDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  }
   await connectDB();
 
-  const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const tomorrow = new Date(+today + 86400000);
-  const month = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}`;
+  const tomorrow = new Date(+selectedDate + 86400000);
+  const month = `${selectedDate.getUTCFullYear()}-${String(selectedDate.getUTCMonth() + 1).padStart(2, '0')}`;
   const keys = Array.from({ length: 6 }, (_, index) => {
-    const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5 + index, 1));
+    const date = new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth() - 5 + index, 1));
     return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
   });
-  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1));
+  const monthStart = new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth() - 5, 1));
 
   const [activeEmployees, companyEmployees, sites] = await Promise.all([
     Employee.find({ companyId, status: 'Active', deletedAt: null }).select('_id siteName').lean(),
@@ -43,8 +56,8 @@ export async function GET(req: Request) {
       },
     ]),
     Payroll.find({ month: { $in: keys }, employee: { $in: companyIds } }).select('employee month status totalPaise').lean(),
-    Attendance.find({ employee: { $in: activeIds }, date: { $gte: today, $lt: tomorrow } }).select('employee status'),
-    Attendance.find({ employee: { $in: activeIds }, date: { $gte: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)), $lt: tomorrow } }).select('employee status otHours'),
+    Attendance.find({ employee: { $in: activeIds }, date: { $gte: selectedDate, $lt: tomorrow } }).select('employee status'),
+    Attendance.find({ employee: { $in: activeIds }, date: { $gte: new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth(), 1)), $lt: tomorrow } }).select('employee status otHours'),
     Payroll.find({ employee: { $in: activeIds }, month, status: { $ne: 'Paid' } }).select('totalPaise').lean(),
   ]);
 
@@ -95,6 +108,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     companyId,
+    date: selectedDate.toISOString().slice(0, 10),
     employees: activeEmployees.length,
     ...counts,
     monthlyOT: currentMonthTrend.otHours,
