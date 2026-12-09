@@ -18,6 +18,15 @@ export async function GET(req:Request) {
   const deletedOnly = search.get('deleted') === '1';
   const companyId = selectedCompanyId(req);
   const siteName = search.get('siteName');
+  if (search.get('options') === '1') {
+    const employees = await Employee.find({
+      companyId,
+      status: 'Active',
+      deletedAt: null,
+      ...(siteName ? { siteName } : {}),
+    }).select('employeeId name mobile email designation dailySalaryPaise otRatePaise siteName').sort({ sequence: 1 }).lean();
+    return NextResponse.json(employees);
+  }
   const employees = await Employee.find({
     ...(deletedOnly ? { deletedAt: { $ne: null } } : { deletedAt: null }),
     ...(activeOnly ? { status: 'Active', companyId } : { $or: [{ companyId }, { companyId: null }] }),
