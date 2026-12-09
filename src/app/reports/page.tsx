@@ -71,7 +71,10 @@ export default function Reports() {
         {exports.map(([name, url]) => (
           <article className="card" key={name}>
             <h2 className="section-title">{name}</h2>
-            <a className="button" href={url}>Download</a>
+            <div className="action-list">
+              <a className="button secondary" href={`${url}${url.includes('?') ? '&' : '?'}preview=1`} target="_blank" rel="noopener noreferrer">Preview</a>
+              <a className="button" href={url}>Download</a>
+            </div>
           </article>
         ))}
       </div>

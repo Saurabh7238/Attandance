@@ -29,6 +29,11 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Invalid transaction', details: parsed.error.flatten() }, { status: 400 });
   const companyId = selectedCompanyId(req);
   await connectDB();
+  const transactionDate = parsed.data.date || new Date();
+  const transactionMonth = `${transactionDate.getUTCFullYear()}-${String(transactionDate.getUTCMonth() + 1).padStart(2, '0')}`;
+  if (transactionMonth !== parsed.data.month) {
+    return NextResponse.json({ error: 'Transaction date must be in the selected payroll month.' }, { status: 400 });
+  }
   const employee = await Employee.findOne({ employeeId: parsed.data.employeeId, companyId, deletedAt: null });
   if (!employee) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
   const payroll = await Payroll.findOne({ employee: employee._id, month: parsed.data.month });
@@ -38,7 +43,7 @@ export async function POST(req: Request) {
     const prior = await SalaryTransaction.aggregate([{ $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment' } }, { $group: { _id: null, total: { $sum: '$amountPaise' } } }]);
     if ((prior[0]?.total || 0) + parsed.data.amountPaise > payroll.totalPaise) return NextResponse.json({ error: 'Payment exceeds the finalized payroll balance' }, { status: 400 });
   }
-  const transaction = await SalaryTransaction.create({ ...parsed.data, employee: employee._id, createdBy: session.user.email || session.user.id });
+  const transaction = await SalaryTransaction.create({ ...parsed.data, date: transactionDate, employee: employee._id, createdBy: session.user.email || session.user.id });
   if (parsed.data.kind === 'Payment' && payroll) {
     const paid = await SalaryTransaction.aggregate([{ $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment' } }, { $group: { _id: null, total: { $sum: '$amountPaise' } } }]);
     payroll.status = paid[0]?.total >= payroll.totalPaise ? 'Paid' : 'Partially Paid';

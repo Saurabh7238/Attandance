@@ -225,7 +225,7 @@ export default function AttendancePage() {
         </nav>
       </aside>
       <section className="main">
-        <header className="topbar"><span className="eyebrow">WORKFORCE / ATTENDANCE</span><div className="action-list"><button className="button secondary desktop-refresh" disabled={isLoading || isSaving} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><Link href="/dashboard" className="button secondary">Dashboard</Link></div></header>
+        <header className="topbar"><span className="eyebrow">WORKFORCE / ATTENDANCE</span><div className="action-list"><button className="button secondary desktop-refresh" disabled={isLoading || isSaving} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><Link href="/corrections" className="button secondary">Corrections</Link><Link href="/dashboard" className="button secondary">Dashboard</Link></div></header>
         <div className="content">
           <h1 className="title">Daily attendance</h1>
           <p className="eyebrow flex w-full min-w-0 max-w-full items-start gap-2">

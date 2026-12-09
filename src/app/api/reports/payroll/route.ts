@@ -13,6 +13,7 @@ export async function GET(req: Request) {
   const search = new URL(req.url).searchParams;
   const month = search.get('month');
   const siteName = search.get('siteName');
+  const preview = search.get('preview') === '1';
   if (!month || !/^\d{4}-\d{2}$/.test(month)) {
     return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
   }
@@ -31,15 +32,17 @@ export async function GET(req: Request) {
     'Present days',
     'Half days',
     'Absent days',
-    'Attendance salary (INR)',
-    'OT per hour (INR)',
+    'Attendance salary',
+    'OT per hour',
     'Total OT hours',
-    'Total OT amount (INR)',
-    'Advance (INR)',
+    'Total OT amount',
+    'Advance',
     'Advance date',
-    'Total salary (INR)',
+    'Total salary',
+    'Paid',
+    'Net amount',
   ];
-  const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 17, 20];
+  const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 17, 20, 18, 20];
   sheet.columns = [
     { width: 17 },
     { width: 25 },
@@ -67,7 +70,7 @@ export async function GET(req: Request) {
   const headerRow = sheet.addRow([
     'Employee ID',
     'Name',
-    'Salary per day (INR)',
+    'Salary per day',
     'Site',
     ...dateHeaders,
     ...summaryHeaders,
@@ -98,10 +101,13 @@ export async function GET(req: Request) {
       row.advancesPaise / 100,
       row.advanceDates.join(', '),
       row.netPaise / 100,
+      row.paidPaise / 100,
+      Math.max(0, row.netPaise - row.paidPaise) / 100,
     ]);
     reportRow.getCell(2).font = { bold: true, color: { argb: 'FF3157D5' } };
-    reportRow.getCell(sheet.columnCount).font = { bold: true, color: { argb: 'FF047857' } };
-    reportRow.getCell(sheet.columnCount).fill = {
+    const totalSalaryColumn = sheet.columnCount - 2;
+    reportRow.getCell(totalSalaryColumn).font = { bold: true, color: { argb: 'FF047857' } };
+    reportRow.getCell(totalSalaryColumn).fill = {
       type: 'pattern',
       pattern: 'solid',
       fgColor: { argb: 'FFE7F7EE' },
@@ -114,7 +120,7 @@ export async function GET(req: Request) {
   for (let day = 0; day < daysInMonth; day++) {
     sheet.getColumn(firstDateColumn + day).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   }
-  for (const offset of [4, 5, 7, 8, 10]) {
+  for (const offset of [4, 5, 7, 8, 10, 11, 12]) {
     sheet.getColumn(firstSummaryColumn + offset).numFmt = '₹#,##0.00';
   }
   sheet.getColumn(firstSummaryColumn + 6).numFmt = '0.00';
@@ -128,7 +134,7 @@ export async function GET(req: Request) {
   return new NextResponse(buffer, {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="payroll-${month}${siteName ? `-${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.xlsx"`,
+      'Content-Disposition': `${preview ? 'inline' : 'attachment'}; filename="payroll-${month}${siteName ? `-${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.xlsx"`,
       'Cache-Control': 'no-store',
     },
   });

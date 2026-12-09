@@ -29,7 +29,7 @@ const adminItems: MenuItem[] = [
   { label: 'Attendance Register', href: '/attendance', icon: CalendarDays },
   { label: 'Employees', href: '/employees', icon: UsersRound },
   { label: 'Payroll', href: '/payroll', icon: ReceiptText },
-  { label: 'Leave Requests', href: '/corrections', icon: ClipboardList },
+  { label: 'Corrections', href: '/corrections', icon: ClipboardList },
   { label: 'Reports', href: '/reports', icon: FileText },
   { label: 'Audit history', href: '/audit', icon: History },
   { label: 'Settings', href: '/settings', icon: Settings },

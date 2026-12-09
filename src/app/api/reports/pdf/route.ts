@@ -26,6 +26,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const month = url.searchParams.get('month');
   const kind = url.searchParams.get('kind') || 'attendance';
+  const preview = url.searchParams.get('preview') === '1';
   if (!month || !/^[0-9]{4}-[0-9]{2}$/.test(month) || !['attendance', 'payroll'].includes(kind)) {
     return NextResponse.json({ error: 'Valid month and report kind required' }, { status: 400 });
   }
@@ -78,6 +79,8 @@ export async function GET(req: Request) {
       'Advance',
       'Advance date',
       'Total salary',
+      'Paid',
+      'Net amount',
     ];
     body = rows.map(row => [
       row.employeeId,
@@ -96,13 +99,15 @@ export async function GET(req: Request) {
       (row.advancesPaise / 100).toFixed(2),
       row.advanceDates.join(', ') || '-',
       (row.netPaise / 100).toFixed(2),
+      (row.paidPaise / 100).toFixed(2),
+      (Math.max(0, row.netPaise - row.paidPaise) / 100).toFixed(2),
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
     const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions after subtracting advances.";
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);
-    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 14, 10, 17, 14];
+    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 14, 10, 17, 14, 12, 14];
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 4, { cellWidth: 5.4, halign: 'center' }]),
     );
@@ -124,7 +129,7 @@ export async function GET(req: Request) {
         3: { cellWidth: 18 },
         ...dayColumnStyles,
         ...summaryColumnStyles,
-        [headers.length - 1]: { cellWidth: 14, halign: 'right', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
+        [headers.length - 3]: { cellWidth: 14, halign: 'right', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
       },
     });
   } else {
@@ -202,7 +207,7 @@ export async function GET(req: Request) {
   return new NextResponse(bytes, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${kind}-${month}${requestedSite ? `-${requestedSite.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.pdf"`,
+      'Content-Disposition': `${preview ? 'inline' : 'attachment'}; filename="${kind}-${month}${requestedSite ? `-${requestedSite.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.pdf"`,
       'Cache-Control': 'no-store',
     },
   });

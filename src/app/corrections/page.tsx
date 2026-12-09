@@ -26,6 +26,8 @@ export default function Corrections() {
   const [month, setMonth] = useState(monthNow());
   const [selectedDate, setSelectedDate] = useState('');
   const [loading, setLoading] = useState(false);
+  const [profileWindowOpen, setProfileWindowOpen] = useState(true);
+  const [windowBusy, setWindowBusy] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -45,6 +47,12 @@ export default function Corrections() {
 
   useEffect(() => {
     void load();
+    fetch('/api/profile-window')
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (data) setProfileWindowOpen(data.open);
+      })
+      .catch(() => notify('Profile correction window status could not be loaded.', 'error'));
     const timer = window.setInterval(() => void load(), 15000);
     fetch('/api/sites')
       .then(async response => {
@@ -102,6 +110,28 @@ export default function Corrections() {
     }
   }
 
+  async function setProfileWindow(open: boolean) {
+    setWindowBusy(true);
+    try {
+      const response = await fetch('/api/profile-window', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ open }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        notify(data.error || 'Profile correction window could not be changed.', 'error');
+        return;
+      }
+      setProfileWindowOpen(data.open);
+      notify(data.open ? 'Employee profile correction window opened.' : 'Employee profile correction window closed.');
+    } catch {
+      notify('Could not reach the server. The profile correction window was not changed.', 'error');
+    } finally {
+      setWindowBusy(false);
+    }
+  }
+
   return (
     <main className="content">
       <PageNavigation role="admin" active="/corrections" />
@@ -112,6 +142,18 @@ export default function Corrections() {
         </button>
       </div>
       <p className="eyebrow" style={{ marginBottom: 18 }}>Requests refresh automatically every 15 seconds.</p>
+      <section className="card" style={{ marginBottom: 18 }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="eyebrow">EMPLOYEE PROFILE CORRECTIONS</span>
+            <h2 className="section-title" style={{ margin: '6px 0 4px' }}>Personal and bank details window</h2>
+            <p className="eyebrow" style={{ margin: 0 }}>{profileWindowOpen ? 'Employees can currently update their personal and bank details.' : 'Employee personal and bank details updates are currently closed.'}</p>
+          </div>
+          <button className={`button ${profileWindowOpen ? 'secondary' : ''}`} disabled={windowBusy} onClick={() => void setProfileWindow(!profileWindowOpen)}>
+            {windowBusy ? 'Updating…' : profileWindowOpen ? 'Close window' : 'Open window'}
+          </button>
+        </div>
+      </section>
       <div className="toolbar">
         <label className="metric-label">Month
           <input className="input" type="month" value={month} onChange={event => { setMonth(event.target.value); setSelectedDate(''); }} />

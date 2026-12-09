@@ -42,6 +42,10 @@ export async function GET() {
     ? settings.find((setting: any) => setting.key === 'application')
     : null;
   const showPayRates = (companySetting || legacySetting)?.value?.showEmployeePayRates === true;
+  const profileWindow = await Setting.findOne({
+    key: companySettingKey('profileCorrectionWindow', employee.companyId),
+  }).select('value').lean() as any;
+  const profileUpdatesOpen = profileWindow?.value?.open !== false;
 
   return NextResponse.json({
     employeeId: employee.employeeId,
@@ -69,6 +73,7 @@ export async function GET() {
     joiningDate: employee.joiningDate,
     status: employee.status,
     showPayRates,
+    profileUpdatesOpen,
     ...(showPayRates ? { dailySalaryPaise: employee.dailySalaryPaise, otRatePaise: Math.round(employee.dailySalaryPaise / 8) } : {}),
   });
 }
@@ -82,6 +87,14 @@ export async function PATCH(req: Request) {
     if (!parsed.success) return NextResponse.json({ error: 'Enter valid personal and bank details', details: parsed.error.flatten() }, { status: 400 });
 
     await connectDB();
+    const employeeForWindow = await Employee.findById(session.user.id).select('companyId');
+    if (!employeeForWindow) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
+    const profileWindow = await Setting.findOne({
+      key: companySettingKey('profileCorrectionWindow', employeeForWindow.companyId),
+    }).select('value').lean() as any;
+    if (profileWindow?.value?.open === false) {
+      return NextResponse.json({ error: 'The personal and bank details correction window is closed.' }, { status: 409 });
+    }
     const employee = await Employee.findById(session.user.id);
     if (!employee) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     Object.assign(employee, parsed.data);
