@@ -6,6 +6,7 @@ import { selectedCompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
+import { getAttendanceStatusCode } from '@/lib/attendance-status';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -61,10 +62,6 @@ export async function GET(req: Request) {
   sheet.getCell('A2').value = `Monthly payroll report${siteName ? ` - ${siteName}` : ''} - ${month}`;
   sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
-  sheet.mergeCells(3, 1, 3, sheet.columnCount);
-  sheet.getCell('A3').value = "Each date cell shows attendance status and OT hours. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions. Net amount is total salary minus all advances.";
-  sheet.getRow(3).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-  sheet.getRow(3).font = { italic: true, size: 9, color: { argb: 'FF52657A' } };
   const [year, selectedMonth] = month.split('-').map(Number);
   const dateHeaders = Array.from(
     { length: daysInMonth },
@@ -94,7 +91,7 @@ export async function GET(req: Request) {
       row.perDaySalaryPaise / 100,
       row.siteName,
       ...row.days.map(day => {
-        const attendance = day.status === 'Present' ? 1 : day.status === 'Absent' ? 0 : day.status;
+        const attendance = getAttendanceStatusCode(day.status);
         return `${attendance}\n${day.otHours}`;
       }),
       row.totalDays,
@@ -136,8 +133,8 @@ export async function GET(req: Request) {
     if (rowNumber > 4) row.height = 30;
   });
   const lastColumn = sheet.getColumn(sheet.columnCount).letter;
-  sheet.autoFilter = `A4:${lastColumn}4`;
-  sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 4 }];
+  sheet.autoFilter = `A3:${lastColumn}3`;
+  sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 3 }];
   const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(buffer, {
     headers: {
