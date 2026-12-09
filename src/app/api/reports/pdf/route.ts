@@ -38,27 +38,46 @@ export async function GET(req: Request) {
   const [year, selectedMonth] = month.split('-').map(Number);
   const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
   const end = new Date(Date.UTC(year, selectedMonth, 1));
+  const companyId = selectedCompanyId(req);
+  const requestedSite = session.user.role === 'admin' ? url.searchParams.get('siteName') : null;
   let reportEmployee: any = null;
+  let attendanceRows: any[] = [];
+
   if (kind === 'attendance' && session.user.role === 'employee') {
-    reportEmployee = await Employee.findById(session.user.id).select('_id employeeId name companyId').lean();
+    [reportEmployee, attendanceRows] = await Promise.all([
+      Employee.findById(session.user.id).select('_id employeeId name companyId').lean(),
+      Attendance.find({ employee: session.user.id, date: { $gte: start, $lt: end } })
+        .select('employee date status')
+        .lean(),
+    ]);
     if (!reportEmployee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const displayCompanyId = isCompanyId(reportEmployee?.companyId) ? reportEmployee.companyId : companyId;
+  const employeeListPromise = kind === 'attendance' && session.user.role === 'admin'
+    ? Employee.find({ companyId }).select('_id employeeId name siteName').lean() as Promise<any[]>
+    : Promise.resolve([]);
+  const payrollRegisterPromise = kind === 'payroll'
+    ? getMonthlyPayrollRegister(companyId, month, requestedSite)
+    : null;
+  const [selectedCompany, validSite, companyEmployees] = await Promise.all([
+    companyDisplayName(displayCompanyId),
+    requestedSite ? siteBelongsToCompany(companyId, requestedSite) : Promise.resolve(true),
+    employeeListPromise,
+  ]);
+  if (!validSite) {
+    return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
+  }
+
   const doc = new jsPDF({ orientation: 'landscape', format: 'a3' });
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);
-  let selectedCompany = 'Register';
-  if (session.user.role === 'admin') selectedCompany = await companyDisplayName(selectedCompanyId(req));
-  else if (isCompanyId(reportEmployee?.companyId)) selectedCompany = await companyDisplayName(reportEmployee.companyId);
-  const requestedSite = session.user.role === 'admin' ? url.searchParams.get('siteName') : null;
-  if (requestedSite && !await siteBelongsToCompany(selectedCompanyId(req), requestedSite)) {
-    return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
-  }
   doc.setFontSize(10);
   doc.text(`${selectedCompany}${requestedSite ? `  |  ${requestedSite}` : ''}  |  ${month}`, 14, 24);
 
   let body: (string | number)[][] = [];
   if (kind === 'payroll') {
-    const { daysInMonth, rows } = await getMonthlyPayrollRegister(selectedCompanyId(req), month, requestedSite);
+    const { daysInMonth, rows } = await payrollRegisterPromise!;
     const headers = [
       'Employee ID',
       'Name',
@@ -140,8 +159,6 @@ export async function GET(req: Request) {
       employees = [employee];
       filter.employee = employee._id;
     } else {
-      const companyId = selectedCompanyId(req);
-      const companyEmployees = await Employee.find({ companyId }).select('_id employeeId name siteName').lean() as any[];
       employees = companyEmployees;
       const employeeId = url.searchParams.get('employeeId');
       if (employeeId) {
@@ -158,7 +175,11 @@ export async function GET(req: Request) {
         }
       }
     }
-    const attendanceRows = await Attendance.find(filter).sort({ date: 1 }).lean() as any[];
+    if (!employee) {
+      attendanceRows = await Attendance.find(filter)
+        .select('employee date status')
+        .lean() as any[];
+    }
     if (requestedSite && session.user.role === 'admin') {
       const employeesWithSiteRecords = new Set(attendanceRows.map(row => String(row.employee)));
       employees = employees.filter(record => record.siteName === requestedSite || employeesWithSiteRecords.has(String(record._id)));
@@ -187,7 +208,8 @@ export async function GET(req: Request) {
       body,
       rowPageBreak: 'avoid',
       margin: { left: 8, right: 8 },
-      styles: { fontSize: 6.5, cellPadding: 1, overflow: 'linebreak', valign: 'middle' },
+      styles: { fontSize: 6.5, cellPadding: 1, overflow: 'linebreak', valign: 'middle', halign: 'center' },
+      headStyles: { halign: 'center' },
       columnStyles: {
         0: { cellWidth: 18 },
         1: { cellWidth: 28 },

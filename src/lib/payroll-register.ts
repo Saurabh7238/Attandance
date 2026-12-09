@@ -153,19 +153,25 @@ export async function getMonthlyPayrollRegister(
     ...(siteName ? { siteName } : {}),
     ...(employeeId ? { employeeId } : {}),
     ...(activeOnly ? { status: 'Active', deletedAt: null } : {}),
-  }).lean() as any[];
+  }).select('_id employeeId name siteName joiningDate dailySalaryPaise rates').lean() as any[];
   if (!employees.length) return buildPayrollRegister([], [], [], [], {}, month);
 
   const employeeIds = employees.map(employee => employee._id);
   const [attendanceRows, transactions, savedPayrollRows, setting] = await Promise.all([
-    Attendance.find({ employee: { $in: employeeIds }, date: { $gte: start, $lt: end } }).lean(),
-    SalaryTransaction.find({ employee: { $in: employeeIds }, month }).lean(),
-    Payroll.find({ month, employee: { $in: employeeIds } }).lean(),
-    Setting.findOne({ key: companySettingKey('application', companyId) }).lean(),
+    Attendance.find({ employee: { $in: employeeIds }, date: { $gte: start, $lt: end } })
+      .select('employee date status otHours')
+      .lean(),
+    SalaryTransaction.find({ employee: { $in: employeeIds }, month })
+      .select('employee kind amountPaise date createdAt')
+      .lean(),
+    Payroll.find({ month, employee: { $in: employeeIds } })
+      .select('employee finalizedAt snapshot totalPaise status')
+      .lean(),
+    Setting.findOne({ key: companySettingKey('application', companyId) }).select('value').lean(),
   ]);
   let policySetting: any = setting;
   if (!policySetting && companyId === defaultCompanyId) {
-    policySetting = await Setting.findOne({ key: 'application' }).lean();
+    policySetting = await Setting.findOne({ key: 'application' }).select('value').lean();
   }
   return buildPayrollRegister(
     employees,
