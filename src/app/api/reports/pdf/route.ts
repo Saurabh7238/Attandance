@@ -112,7 +112,7 @@ export async function GET(req: Request) {
       Array.from({ length: daysInMonth }, (_, index) => [index + 4, { cellWidth: 5.4, halign: 'center' }]),
     );
     const summaryColumnStyles = Object.fromEntries(
-      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 4, { cellWidth, halign: 'right' }]),
+      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 4, { cellWidth, halign: 'center' }]),
     );
     autoTable(doc, {
       startY: 30 + noteLines.length * 3.2,
@@ -120,8 +120,8 @@ export async function GET(req: Request) {
       body,
       rowPageBreak: 'avoid',
       margin: { left: 8, right: 8 },
-      styles: { fontSize: 5.5, cellPadding: 0.6, overflow: 'linebreak', valign: 'middle' },
-      headStyles: { fontSize: 5, cellPadding: 0.6 },
+      styles: { fontSize: 5.5, cellPadding: 0.6, overflow: 'linebreak', valign: 'middle', halign: 'center' },
+      headStyles: { fontSize: 5, cellPadding: 0.6, halign: 'center' },
       columnStyles: {
         0: { cellWidth: 16 },
         1: { cellWidth: 25, textColor: [49, 87, 213], fontStyle: 'bold' },
@@ -129,7 +129,7 @@ export async function GET(req: Request) {
         3: { cellWidth: 18 },
         ...dayColumnStyles,
         ...summaryColumnStyles,
-        [headers.length - 1]: { cellWidth: 14, halign: 'right', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
+        [headers.length - 1]: { cellWidth: 14, halign: 'center', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
       },
     });
   } else {
