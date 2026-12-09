@@ -1,4 +1,4 @@
-# Rosterly Workforce
+# Register
 
 Next.js App Router attendance and payroll application. Employee records, attendance, salary history, payroll snapshots, transactions, settings, corrections, audits, and backup metadata are stored in MongoDB. The browser is used only for an explicitly labelled unsaved attendance draft.
 

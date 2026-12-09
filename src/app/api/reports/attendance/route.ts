@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   const filter: Record<string, any> = { date: { $gte: start, $lt: end } };
   let siteName: string | null = null;
   let employees: any[] = [];
-  let exportCompany = 'Rosterly Workforce';
+  let exportCompany = 'Register';
   if (session.user.role === 'employee') {
     const employee = await Employee.findById(session.user.id).select('_id employeeId name siteName companyId').lean() as any;
     if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

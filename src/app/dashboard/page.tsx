@@ -42,7 +42,7 @@ export default function Dashboard() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">R</span> Rosterly</div>
+        <div className="brand"><span className="brand-mark">R</span> Register</div>
         <nav className="nav">
           <Link className="active" href="/dashboard">Dashboard</Link>
           <Link href="/employees">Employees</Link>

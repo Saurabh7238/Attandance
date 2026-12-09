@@ -22,7 +22,7 @@ export default function ImportEmployees() {
   const [result, setResult] = useState<ImportResult | null>(null);
 
   useEffect(() => {
-    const stored = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('rosterly-company='))?.slice('rosterly-company='.length);
+    const stored = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('register-company='))?.slice('register-company='.length);
     if (stored) {
       try {
         const decoded = decodeURIComponent(stored);
@@ -51,7 +51,7 @@ export default function ImportEmployees() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'rosterly-employee-template.csv';
+    link.download = 'register-employee-template.csv';
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -94,7 +94,7 @@ export default function ImportEmployees() {
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'rosterly-new-employee-credentials.csv';
+    link.download = 'register-new-employee-credentials.csv';
     link.click();
     URL.revokeObjectURL(url);
   }

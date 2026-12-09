@@ -73,7 +73,7 @@ export default function Backups() {
       const url = URL.createObjectURL(blob);
       const download = document.createElement('a');
       download.href = url;
-      download.download = `rosterly-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
+      download.download = `register-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
       document.body.appendChild(download);
       download.click();
       download.remove();
@@ -101,7 +101,7 @@ export default function Backups() {
       try {
         backup = JSON.parse(await file.text());
       } catch {
-        notify('This file is not a readable backup. Choose a Rosterly encrypted backup file.', 'error');
+        notify('This file is not a readable backup. Choose a Register encrypted backup file.', 'error');
         return;
       }
 

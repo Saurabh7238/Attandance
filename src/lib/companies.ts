@@ -13,8 +13,8 @@ export function isCompanyId(value: unknown): value is CompanyId {
 export function selectedCompanyId(request: Request): CompanyId {
   const cookie = request.headers.get('cookie')?.split(';')
     .map(value => value.trim())
-    .find(value => value.startsWith('rosterly-company='));
-  const raw = cookie?.slice('rosterly-company='.length);
+    .find(value => value.startsWith('register-company='));
+  const raw = cookie?.slice('register-company='.length);
   if (raw) {
     try {
       const value = decodeURIComponent(raw);

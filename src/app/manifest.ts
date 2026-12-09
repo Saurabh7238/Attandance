@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Rosterly Workforce',
-    short_name: 'Rosterly',
+    name: 'Register',
+    short_name: 'Register',
     description: 'Attendance and payroll management',
     start_url: '/',
     display: 'standalone',

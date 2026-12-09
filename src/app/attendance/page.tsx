@@ -11,7 +11,7 @@ const localDay = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
-const draftKey = (date: string, site: string) => `rosterly-attendance-${date}-${encodeURIComponent(site)}`;
+const draftKey = (date: string, site: string) => `register-attendance-${date}-${encodeURIComponent(site)}`;
 
 export default function AttendancePage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -211,7 +211,7 @@ export default function AttendancePage() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">R</span> Rosterly</div>
+        <div className="brand"><span className="brand-mark">R</span> Register</div>
         <nav className="nav">
           <Link href="/dashboard">Dashboard</Link><Link href="/employees">Employees</Link>
           <Link className="active" href="/attendance">Attendance</Link><Link href="/payroll">Payroll</Link>

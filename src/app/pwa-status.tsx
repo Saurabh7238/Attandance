@@ -26,7 +26,7 @@ export function PwaStatus() {
   const [installDismissed, setInstallDismissed] = useState(false);
 
   useEffect(() => {
-    setInstallDismissed(localStorage.getItem('rosterly-install-dismissed') === 'true');
+    setInstallDismissed(localStorage.getItem('register-install-dismissed') === 'true');
     const network = () => setOffline(!navigator.onLine);
     const displayMode = window.matchMedia('(display-mode: standalone)');
     const checkInstalled = () => {
@@ -89,13 +89,13 @@ export function PwaStatus() {
       else setHelpOpen(true);
       setInstallPrompt(null);
     } catch {
-      notify('The install prompt could not be opened. Use your browser menu to install Rosterly.', 'error');
+      notify('The install prompt could not be opened. Use your browser menu to install Register.', 'error');
       setHelpOpen(true);
     }
   }
 
   function dismissInstallCard() {
-    localStorage.setItem('rosterly-install-dismissed', 'true');
+    localStorage.setItem('register-install-dismissed', 'true');
     setInstallDismissed(true);
   }
 
@@ -112,11 +112,11 @@ export function PwaStatus() {
         </button>
       )}
       {!installed && !installDismissed && (
-        <aside className="pwa-install-card" aria-label="Install Rosterly">
+        <aside className="pwa-install-card" aria-label="Install Register">
           <div className="pwa-install-content">
             <span className="pwa-install-icon"><Download size={19} aria-hidden="true" /></span>
             <div className="pwa-install-copy">
-              <strong>Use Rosterly like an app</strong>
+              <strong>Use Register like an app</strong>
               <span>
                 {isAppleMobile
                   ? 'Tap Share, then choose “Add to Home Screen”.'

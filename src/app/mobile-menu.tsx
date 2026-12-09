@@ -57,7 +57,7 @@ export function MobileMenu() {
   const [companyId, setCompanyId] = useState<CompanyId>(defaultCompanyId);
 
   useEffect(() => {
-    const stored = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('rosterly-company='))?.slice('rosterly-company='.length);
+    const stored = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('register-company='))?.slice('register-company='.length);
     if (stored) {
       try {
         const decoded = decodeURIComponent(stored);
@@ -97,12 +97,12 @@ export function MobileMenu() {
   function chooseItem(item: MenuItem) {
     setOpen(false);
     setActiveHref(item.href);
-    if (item.label === 'Leave') window.dispatchEvent(new Event('rosterly:open-leave-request'));
+    if (item.label === 'Leave') window.dispatchEvent(new Event('register:open-leave-request'));
   }
 
   function chooseCompany(value: string) {
     if (!isCompanyId(value)) return;
-    document.cookie = `rosterly-company=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    document.cookie = `register-company=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax`;
     setCompanyId(value);
     window.location.reload();
   }
@@ -133,7 +133,7 @@ export function MobileMenu() {
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3 text-lg font-bold">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-pink-400 to-violet-500 text-white">R</span>
-                Rosterly
+                Register
               </div>
             </div>
             {isAdmin && (

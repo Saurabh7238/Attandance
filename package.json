@@ -1,5 +1,5 @@
 {
-  "name": "workforce-attendance-payroll",
+  "name": "register",
   "version": "1.0.0",
   "private": true,
   "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "lint": "tsc --noEmit", "typecheck": "tsc --noEmit", "test": "tsx --test src/lib/*.test.ts" },

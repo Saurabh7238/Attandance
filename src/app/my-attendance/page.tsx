@@ -58,8 +58,8 @@ export default function MyAttendance() {
       setForm(true);
     };
     if (new URLSearchParams(window.location.search).get('section') === 'leave') openLeaveRequest();
-    window.addEventListener('rosterly:open-leave-request', openLeaveRequest);
-    return () => window.removeEventListener('rosterly:open-leave-request', openLeaveRequest);
+    window.addEventListener('register:open-leave-request', openLeaveRequest);
+    return () => window.removeEventListener('register:open-leave-request', openLeaveRequest);
   }, []);
 
   useEffect(() => {
@@ -147,7 +147,7 @@ export default function MyAttendance() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">R</span> Rosterly</div>
+        <div className="brand"><span className="brand-mark">R</span> Register</div>
         <nav className="nav" aria-label="Employee navigation">
           <Link className="active" href="/my-attendance">My attendance</Link>
           <Link href="/my-overtime">My overtime</Link>

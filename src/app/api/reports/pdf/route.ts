@@ -45,7 +45,7 @@ export async function GET(req: Request) {
   const doc = new jsPDF({ orientation: 'landscape', format: 'a3' });
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);
-  let selectedCompany = 'Rosterly Workforce';
+  let selectedCompany = 'Register';
   if (session.user.role === 'admin') selectedCompany = await companyDisplayName(selectedCompanyId(req));
   else if (isCompanyId(reportEmployee?.companyId)) selectedCompany = await companyDisplayName(reportEmployee.companyId);
   const requestedSite = session.user.role === 'admin' ? url.searchParams.get('siteName') : null;

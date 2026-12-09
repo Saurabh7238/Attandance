@@ -18,9 +18,9 @@ export function ToastViewport() {
       timer = window.setTimeout(() => setToast(current => current?.id === id ? null : current), 3000);
     }
 
-    window.addEventListener('rosterly:toast', showToast);
+    window.addEventListener('register:toast', showToast);
     return () => {
-      window.removeEventListener('rosterly:toast', showToast);
+      window.removeEventListener('register:toast', showToast);
       if (timer) window.clearTimeout(timer);
     };
   }, []);
