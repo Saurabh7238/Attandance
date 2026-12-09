@@ -21,6 +21,13 @@ describe('monthly payroll calculation',()=>{
     const result=calculatePayroll(employee,[{date:new Date('2025-02-01'),status:'Present',otHours:0}],{},[{kind:'Bonus',amountPaise:5000},{kind:'Advance',amountPaise:2000},{kind:'Deduction',amountPaise:1000}]);
     assert.equal(result.totalPaise,52000);
   });
+  it('does not pay recorded overtime for absent, leave, or unmarked days',()=>{
+    const statuses=['Absent','Leave','Not Marked'];
+    const rows=statuses.map(status=>({date:new Date('2025-02-01'),status,otHours:2}));
+    const result=calculatePayroll(employee,rows,{},[]);
+    assert.equal(result.otHours,0);
+    assert.equal(result.otPaise,0);
+  });
 });
 
 describe('manual overtime hours',()=>{
@@ -29,5 +36,11 @@ describe('manual overtime hours',()=>{
     assert.equal(resolveManualOvertimeHours(undefined,{status:'Present',otHours:2},'Present'),2);
     assert.equal(resolveManualOvertimeHours(undefined,{status:'Present',otHours:2},'Absent'),0);
     assert.equal(resolveManualOvertimeHours(1.5,{status:'Present',otHours:2},'Present'),1.5);
+  });
+  it('does not accept manual overtime for statuses that are not eligible',()=>{
+    for (const status of ['Absent','Leave','Not Marked']) {
+      assert.equal(resolveManualOvertimeHours(2,null,status),0);
+      assert.equal(resolveManualOvertimeHours(undefined,{status,otHours:2},status),0);
+    }
   });
 });

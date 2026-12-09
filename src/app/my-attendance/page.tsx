@@ -63,9 +63,7 @@ export default function MyAttendance() {
   }, []);
 
   useEffect(() => {
-    if (form && new URLSearchParams(window.location.search).get('section') === 'leave') {
-      document.getElementById('leave-request')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    if (form) document.getElementById('leave-request')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [form]);
 
   const days = useMemo(() => {
@@ -167,7 +165,9 @@ export default function MyAttendance() {
             <label className="metric-label">Month
               <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
             </label>
-            <button type="button" className="button" onClick={() => openRequest()}>Request leave or attendance change</button>
+            <button type="button" className="button" aria-expanded={form} aria-controls="leave-request" onClick={() => openRequest()}>
+              {form ? 'Request form opened' : 'Request leave or attendance change'}
+            </button>
           </div>
 
           <div className="grid cards">
@@ -203,7 +203,10 @@ export default function MyAttendance() {
               <label className="metric-label">Reason
                 <input className="input" placeholder="Tell us why" value={request.reason} onChange={event => setRequest({ ...request, reason: event.target.value })} required minLength={5} />
               </label>
-              <button className="button">{request.requestedStatus === 'Leave' ? 'Send leave request' : 'Send request'}</button>
+              <div className="action-list">
+                <button className="button">{request.requestedStatus === 'Leave' ? 'Send leave request' : 'Send request'}</button>
+                <button type="button" className="button secondary" onClick={() => setForm(false)}>Cancel</button>
+              </div>
             </form>
           )}
 

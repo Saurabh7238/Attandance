@@ -994,7 +994,7 @@ a:focus-visible {
     display: grid;
     grid-template-columns: 1fr;
     gap: 14px;
-    scroll-margin-top: 16px;
+    scroll-margin-top: 88px;
   }
 
   .request-form .section-title {

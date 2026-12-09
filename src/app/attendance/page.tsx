@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck2 } from 'lucide-react';
 import { notify } from '@/lib/toast';
+import { isOvertimeAllowed } from '@/lib/attendance-calc';
 
 type Employee = { employeeId: string; name: string };
 type Row = { employeeId: string; status: string; otHours?: number | ''; otReason?: string; arrivalTime: string; departureTime: string; employeeConfirmedAt?: string | null; remarks: string; manualOT?: boolean };
@@ -101,7 +102,15 @@ export default function AttendancePage() {
 
   function change(employeeId: string, key: keyof Row, value: any) {
     setDirty(true);
-    setRows(current => ({ ...current, [employeeId]: { ...current[employeeId], [key]: value } }));
+    setRows(current => {
+      const row = { ...current[employeeId], [key]: value };
+      if (key === 'status' && !isOvertimeAllowed(String(value))) {
+        row.manualOT = false;
+        row.otHours = undefined;
+        row.otReason = '';
+      }
+      return { ...current, [employeeId]: row };
+    });
   }
 
   const visible = useMemo(
@@ -127,7 +136,7 @@ export default function AttendancePage() {
     }
     const missingOTReason = employees.find(employee => {
       const row = rows[employee.employeeId];
-      return row?.manualOT && Number(row.otHours || 0) > 0 && !row.otReason?.trim();
+      return row?.manualOT && isOvertimeAllowed(row.status) && Number(row.otHours || 0) > 0 && !row.otReason?.trim();
     });
     if (missingOTReason) {
       notify(`Add a reason for ${missingOTReason.name}'s positive OT hours.`, 'error');
@@ -190,7 +199,7 @@ export default function AttendancePage() {
             <CalendarCheck2 className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
             <span className="min-w-0 break-words">Record who is present for the selected date and site. Not marked means no attendance has been saved yet.</span>
           </p>
-          <p className="eyebrow">Enter approved overtime hours manually. Include a reason for any positive OT entry.</p>
+          <p className="eyebrow">Enter approved overtime for Present, Half Day, Weekly Off or Holiday. Include a reason for any positive OT entry.</p>
           <div className="toolbar">
             <label className="metric-label">Date
               <input className="input" type="date" value={date} onChange={event => { setDirty(false); setDate(event.target.value); }} />
@@ -230,8 +239,8 @@ export default function AttendancePage() {
                           {row?.departureTime && row.departureTime < shiftEnd && <small className="block text-amber-700">Early (before {shiftEnd})</small>}
                         </td>
                         <td>
-                          <input className="input" aria-label={`${employee.name} overtime hours`} type="number" min="0" max="24" step=".25" value={row?.otHours ?? ''} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', event.target.value === '' ? '' : Number(event.target.value)); }} />
-                          <input className="input" aria-label={`${employee.name} overtime reason`} placeholder="Reason for positive OT hours" value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
+                          <input className="input" aria-label={`${employee.name} overtime hours`} type="number" min="0" max="24" step=".25" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={isOvertimeAllowed(row?.status || 'Not Marked') ? row?.otHours ?? '' : ''} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', event.target.value === '' ? '' : Number(event.target.value)); }} />
+                          <input className="input" aria-label={`${employee.name} overtime reason`} placeholder="Reason for positive OT hours" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
                         </td>
                         <td><input className="input" value={row?.remarks || ''} onChange={event => change(employee.employeeId, 'remarks', event.target.value)} /></td>
                       </tr>
