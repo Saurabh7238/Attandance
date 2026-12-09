@@ -36,9 +36,10 @@ export async function GET(req: Request) {
     'Total OT hours',
     'Total OT amount (INR)',
     'Advance (INR)',
+    'Advance date',
     'Total salary (INR)',
   ];
-  const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 20];
+  const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 17, 20];
   sheet.columns = [
     { width: 17 },
     { width: 25 },
@@ -95,6 +96,7 @@ export async function GET(req: Request) {
       row.totalOtHours,
       row.otAmountPaise / 100,
       row.advancesPaise / 100,
+      row.advanceDates.join(', '),
       row.netPaise / 100,
     ]);
     reportRow.getCell(2).font = { bold: true, color: { argb: 'FF3157D5' } };
@@ -112,7 +114,7 @@ export async function GET(req: Request) {
   for (let day = 0; day < daysInMonth; day++) {
     sheet.getColumn(firstDateColumn + day).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   }
-  for (const offset of [4, 5, 7, 8, 9]) {
+  for (const offset of [4, 5, 7, 8, 10]) {
     sheet.getColumn(firstSummaryColumn + offset).numFmt = '₹#,##0.00';
   }
   sheet.getColumn(firstSummaryColumn + 6).numFmt = '0.00';

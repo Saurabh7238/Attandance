@@ -76,6 +76,7 @@ export async function GET(req: Request) {
       'Total OT',
       'OT amount',
       'Advance',
+      'Advance date',
       'Total salary',
     ];
     body = rows.map(row => [
@@ -93,6 +94,7 @@ export async function GET(req: Request) {
       row.totalOtHours.toFixed(2),
       `INR ${(row.otAmountPaise / 100).toFixed(2)}`,
       `INR ${(row.advancesPaise / 100).toFixed(2)}`,
+      row.advanceDates.join(', ') || '-',
       `INR ${(row.netPaise / 100).toFixed(2)}`,
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
@@ -100,7 +102,7 @@ export async function GET(req: Request) {
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);
-    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 14, 10, 14];
+    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 14, 10, 17, 14];
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 4, { cellWidth: 5.4, halign: 'center' }]),
     );

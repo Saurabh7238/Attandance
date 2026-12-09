@@ -21,6 +21,7 @@ export type PayrollRegisterRow = {
   grossPaise: number;
   bonusPaise: number;
   advancesPaise: number;
+  advanceDates: string[];
   deductionsPaise: number;
   adjustmentsPaise: number;
   netPaise: number;
@@ -76,6 +77,14 @@ export function buildPayrollRegister(
     const paidPaise = employeeTransactions
       .filter(transaction => transaction.kind === 'Payment')
       .reduce((sum, transaction) => sum + Number(transaction.amountPaise || 0), 0);
+    const advanceDates = employeeTransactions
+      .filter(transaction => transaction.kind === 'Advance')
+      .map(transaction => transaction.date || transaction.createdAt)
+      .filter((date: unknown) => date && !Number.isNaN(new Date(date as string | Date).getTime()))
+      .map((date: string | Date) => {
+        const value = new Date(date);
+        return `${String(value.getUTCDate()).padStart(2, '0')}/${String(value.getUTCMonth() + 1).padStart(2, '0')}/${value.getUTCFullYear()}`;
+      });
 
     return {
       employeeId: employee.employeeId,
@@ -102,6 +111,7 @@ export function buildPayrollRegister(
       grossPaise: attendancePayPaise + otAmountPaise,
       bonusPaise,
       advancesPaise,
+      advanceDates,
       deductionsPaise,
       adjustmentsPaise: bonusPaise - advancesPaise - deductionsPaise,
       netPaise,
