@@ -134,14 +134,6 @@ export default function AttendancePage() {
       notify('Choose a site before marking attendance.', 'error');
       return;
     }
-    const missingOTReason = employees.find(employee => {
-      const row = rows[employee.employeeId];
-      return row?.manualOT && isOvertimeAllowed(row.status) && Number(row.otHours || 0) > 0 && !row.otReason?.trim();
-    });
-    if (missingOTReason) {
-      notify(`Add a reason for ${missingOTReason.name}'s positive OT hours.`, 'error');
-      return;
-    }
     const payload = employees.map(employee => {
       const row = rows[employee.employeeId];
       return {
@@ -199,7 +191,7 @@ export default function AttendancePage() {
             <CalendarCheck2 className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
             <span className="min-w-0 break-words">Record who is present for the selected date and site. Not marked means no attendance has been saved yet.</span>
           </p>
-          <p className="eyebrow">Enter approved overtime for Present, Half Day, Weekly Off or Holiday. Include a reason for any positive OT entry.</p>
+          <p className="eyebrow">Enter approved overtime for Present, Half Day, Weekly Off or Holiday. Adding a reason is optional.</p>
           <div className="toolbar">
             <label className="metric-label">Date
               <input className="input" type="date" value={date} onChange={event => { setDirty(false); setDate(event.target.value); }} />
@@ -240,7 +232,7 @@ export default function AttendancePage() {
                         </td>
                         <td>
                           <input className="input" aria-label={`${employee.name} overtime hours`} type="number" min="0" max="24" step=".25" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={isOvertimeAllowed(row?.status || 'Not Marked') ? row?.otHours ?? '' : ''} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', event.target.value === '' ? '' : Number(event.target.value)); }} />
-                          <input className="input" aria-label={`${employee.name} overtime reason`} placeholder="Reason for positive OT hours" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
+                          <input className="input" aria-label={`${employee.name} overtime reason (optional)`} placeholder="Optional OT reason" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
                         </td>
                         <td><input className="input" value={row?.remarks || ''} onChange={event => change(employee.employeeId, 'remarks', event.target.value)} /></td>
                       </tr>

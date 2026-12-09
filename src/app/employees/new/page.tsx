@@ -112,7 +112,7 @@ export default function NewEmployee() {
             ['name', 'Full name', 'text'],
             ['mobile', 'Mobile number', 'tel'],
             ['email', 'Email (optional)', 'email'],
-            ['designation', 'Designation', 'text'],
+            ['designation', 'Designation (optional)', 'text'],
             ['joiningDate', 'Joining date', 'date'],
             ['dailySalary', 'Daily salary (INR)', 'number'],
           ].map(([name, label, type]) => (
