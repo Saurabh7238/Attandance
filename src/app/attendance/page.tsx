@@ -175,7 +175,7 @@ export default function AttendancePage() {
         arrivalTime: row?.arrivalTime || '',
         departureTime: row?.departureTime || '',
         remarks: row?.remarks || '',
-        ...(row?.manualOT ? { otHours: Number(row.otHours || 0), otReason: row.otReason } : {}),
+        ...(row?.manualOT ? { otHours: Math.round(Number(row.otHours || 0) * 4) / 4, otReason: row.otReason } : {}),
       };
     });
     try {

@@ -13,6 +13,9 @@ export type PayrollRegisterRow = {
   present: number;
   half: number;
   absent: number;
+  leave: number;
+  weeklyOff: number;
+  holiday: number;
   totalOtHours: number;
   otAmountPaise: number;
   perDaySalaryPaise: number;
@@ -27,6 +30,7 @@ export type PayrollRegisterRow = {
   netPaise: number;
   paidPaise: number;
   status: string;
+  finalized: boolean;
 };
 
 export function buildPayrollRegister(
@@ -103,6 +107,9 @@ export function buildPayrollRegister(
       present: Number(snapshot.present ?? calculation.present) || 0,
       half: Number(snapshot.half ?? calculation.half) || 0,
       absent: Number(snapshot.absent ?? calculation.absent) || 0,
+      leave: Number(snapshot.leave ?? calculation.leave) || 0,
+      weeklyOff: Number(snapshot.weeklyOff ?? calculation.weeklyOff) || 0,
+      holiday: Number(snapshot.holiday ?? calculation.holiday) || 0,
       totalOtHours: summary.otHours,
       otAmountPaise,
       perDaySalaryPaise: summary.dailySalaryPaise,
@@ -121,19 +128,28 @@ export function buildPayrollRegister(
         : paidPaise > 0
           ? 'Partially Paid'
           : saved?.status || 'Pending',
+      finalized: isFinalized,
     };
   });
 
   return { daysInMonth, rows };
 }
 
-export async function getMonthlyPayrollRegister(companyId: CompanyId, month: string, siteName?: string | null) {
+export async function getMonthlyPayrollRegister(
+  companyId: CompanyId,
+  month: string,
+  siteName?: string | null,
+  employeeId?: string,
+  activeOnly = false,
+) {
   const [year, selectedMonth] = month.split('-').map(Number);
   const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
   const end = new Date(Date.UTC(year, selectedMonth, 1));
   const employees = await Employee.find({
     companyId,
     ...(siteName ? { siteName } : {}),
+    ...(employeeId ? { employeeId } : {}),
+    ...(activeOnly ? { status: 'Active', deletedAt: null } : {}),
   }).lean() as any[];
   if (!employees.length) return buildPayrollRegister([], [], [], [], {}, month);
 

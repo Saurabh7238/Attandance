@@ -28,6 +28,12 @@ describe('monthly payroll calculation',()=>{
     assert.equal(result.otHours,0);
     assert.equal(result.otPaise,0);
   });
+  it('keeps whole overtime hours exact when totals are accumulated',()=>{
+    const rows=[4,8].map((otHours,index)=>({date:new Date(`2025-02-0${index+1}`),status:'Present',otHours}));
+    const result=calculatePayroll(employee,rows,{},[]);
+    assert.equal(result.otHours,12);
+    assert.equal(result.otPaise,75000);
+  });
 });
 
 describe('manual overtime hours',()=>{

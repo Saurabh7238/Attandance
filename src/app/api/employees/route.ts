@@ -106,7 +106,7 @@ export async function DELETE(req: Request) {
       const employee = await Employee.findOne({
         employeeId: parsed.data.employeeId,
         $or: [{ companyId }, { companyId: null }, { companyId: { $exists: false } }],
-      }).select('employeeId').session(dbSession);
+      }).select('employeeId sequence').session(dbSession);
       if (!employee) return;
       employeeFound = true;
 
@@ -147,6 +147,11 @@ export async function DELETE(req: Request) {
         CorrectionRequest.deleteMany({ employee: employee._id }, { session: dbSession }),
       ]);
       await Employee.deleteOne({ _id: employee._id }, { session: dbSession });
+      await Counter.findOneAndUpdate(
+        { key: 'employee', value: employee.sequence },
+        { $inc: { value: -1 } },
+        { session: dbSession },
+      );
       deletedCounts = {
         attendance: attendanceResult.deletedCount,
         payroll: payrollResult.deletedCount,
