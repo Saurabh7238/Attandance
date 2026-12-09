@@ -95,7 +95,7 @@ export default function Employees() {
           bankAccountHolderName: f.get('bankAccountHolderName'),
           bankName: f.get('bankName'),
           bankBranch: f.get('bankBranch'),
-          ifscCode: f.get('ifscCode'),
+          ifscCode: String(f.get('ifscCode') || '').toUpperCase(),
           designation: f.get('designation'),
           companyId: editCompanyId,
           siteName,
@@ -176,7 +176,7 @@ export default function Employees() {
           <label className="metric-label">Account holder name<input className="input" name="bankAccountHolderName" defaultValue={selected.bankAccountHolderName || ''} maxLength={120} /></label>
           <label className="metric-label">Bank name<input className="input" name="bankName" defaultValue={selected.bankName || ''} maxLength={120} /></label>
           <label className="metric-label">Branch<input className="input" name="bankBranch" defaultValue={selected.bankBranch || ''} maxLength={120} /></label>
-          <label className="metric-label">IFSC code<input className="input" name="ifscCode" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" defaultValue={selected.ifscCode || ''} minLength={11} maxLength={11} placeholder="11 characters" /></label>
+          <label className="metric-label">IFSC code<input className="input" name="ifscCode" pattern="[A-Z]{4}0[A-Z0-9]{6}" defaultValue={selected.ifscCode || ''} onInput={event => { event.currentTarget.value = event.currentTarget.value.toUpperCase(); }} minLength={11} maxLength={11} placeholder="11 characters" /></label>
           <h3 className="section-title" style={{ gridColumn: '1/-1', margin: '8px 0 0' }}>Assignment</h3>
           <label className="metric-label">Company<select className="input" name="companyId" value={editCompanyId} onChange={event => { setEditCompanyId(event.target.value); setSiteSelection(''); setNewSiteName(''); fetch(`/api/sites?companyId=${encodeURIComponent(event.target.value)}`).then(response => response.ok ? response.json() : Promise.reject()).then(data => setSiteOptions(data.sites)).catch(() => { setSiteOptions([]); notify('Site list could not be loaded.', 'error'); }); }} required><option value="" disabled>Choose company</option>{companies.map(company=><option key={company.id} value={company.id}>{company.name}</option>)}</select><small>Changing company also changes where this employee&apos;s attendance and payroll history appears.</small></label>
           <label className="metric-label">Site<select className="input" value={siteSelection} onChange={event => setSiteSelection(event.target.value)} required disabled={!editCompanyId}><option value="" disabled>Choose site</option>{siteOptions.map(site=><option key={site} value={site}>{site}</option>)}<option value={otherSite}>Other — add a site</option></select></label>
