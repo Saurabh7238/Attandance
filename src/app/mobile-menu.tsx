@@ -8,9 +8,12 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock3,
+  Database,
   FileText,
+  History,
   LayoutDashboard,
   Menu,
+  ReceiptText,
   Settings,
   UserRound,
   UsersRound,
@@ -25,9 +28,12 @@ const adminItems: MenuItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Attendance Register', href: '/attendance', icon: CalendarDays },
   { label: 'Employees', href: '/employees', icon: UsersRound },
+  { label: 'Payroll', href: '/payroll', icon: ReceiptText },
   { label: 'Leave Requests', href: '/corrections', icon: ClipboardList },
   { label: 'Reports', href: '/reports', icon: FileText },
+  { label: 'Audit history', href: '/audit', icon: History },
   { label: 'Settings', href: '/settings', icon: Settings },
+  { label: 'Backups', href: '/backups', icon: Database },
 ];
 
 const employeeItems: MenuItem[] = [
