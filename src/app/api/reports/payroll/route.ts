@@ -55,13 +55,15 @@ export async function GET(req: Request) {
 
   sheet.mergeCells(1, 1, 1, sheet.columnCount);
   sheet.getCell('A1').value = exportCompany;
-  sheet.getRow(1).alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(1).font = { bold: true, size: 16, color: { argb: 'FF17345C' } };
+  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF0FF' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
-  sheet.getCell('A2').value = `Monthly payroll report${siteName ? ` - ${siteName}` : ''} - ${month}`;
-  sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
+  sheet.getCell('A2').value = `Payroll Report${siteName ? ` - ${siteName}` : ''} - ${month}`;
+  sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getRow(2).font = { bold: true, size: 12, color: { argb: 'FF52657A' } };
+  sheet.getRow(2).height = 22;
   const [year, selectedMonth] = month.split('-').map(Number);
   const dateHeaders = Array.from(
     { length: daysInMonth },
@@ -135,6 +137,14 @@ export async function GET(req: Request) {
   const lastColumn = sheet.getColumn(sheet.columnCount).letter;
   sheet.autoFilter = `A3:${lastColumn}3`;
   sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 3 }];
+  const legendRow = sheet.addRow([
+    'Present → P | Absent → A | Half Day → HD | Leave → L | Weekly Off → WO | Holiday → H | Not Marked → -',
+  ]);
+  sheet.mergeCells(legendRow.number, 1, legendRow.number, sheet.columnCount);
+  legendRow.alignment = { horizontal: 'center', vertical: 'middle' };
+  legendRow.font = { bold: true, size: 9, color: { argb: 'FF344054' } };
+  legendRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7FB' } };
+  legendRow.height = 22;
   const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(buffer, {
     headers: {
