@@ -11,77 +11,95 @@ export default function NewEmployee() {
   const [result, setResult] = useState<any>(null);
   const [companyId, setCompanyId] = useState('');
   const [sites, setSites] = useState<string[]>([]);
+  const [sitesLoading, setSitesLoading] = useState(false);
   const [siteSelection, setSiteSelection] = useState('');
   const [newSiteName, setNewSiteName] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!companyId) {
       setSites([]);
       return;
     }
-    fetch(`/api/sites?companyId=${encodeURIComponent(companyId)}`)
+    const controller = new AbortController();
+    setSitesLoading(true);
+    setSites([]);
+    setSiteSelection('');
+    fetch(`/api/sites?companyId=${encodeURIComponent(companyId)}`, { signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error('Sites could not be loaded.');
         const data = await response.json();
         setSites(data.sites);
       })
-      .catch(() => notify('Could not load sites for this company.', 'error'));
+      .catch(() => {
+        if (!controller.signal.aborted) notify('Could not load sites for this company.', 'error');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSitesLoading(false);
+      });
+    return () => controller.abort();
   }, [companyId]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    let siteName = siteSelection;
-    if (siteSelection === otherSite) {
-      const name = newSiteName.trim();
-      if (!name) {
-        notify('Enter the new site name.', 'error');
-        return;
-      }
-      try {
-        const response = await fetch('/api/sites', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ companyId, name }),
-        });
-        const data = await response.json();
-        if (!response.ok) {
-          notify(data.error || 'The site could not be added.', 'error');
+    if (busy) return;
+    setBusy(true);
+    try {
+      const form = new FormData(event.currentTarget);
+      let siteName = siteSelection;
+      if (siteSelection === otherSite) {
+        const name = newSiteName.trim();
+        if (!name) {
+          notify('Enter the new site name.', 'error');
           return;
         }
-        siteName = data.siteName;
-        setSites(data.sites);
-        setSiteSelection(siteName);
-        setNewSiteName('');
+        try {
+          const response = await fetch('/api/sites', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ companyId, name }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            notify(data.error || 'The site could not be added.', 'error');
+            return;
+          }
+          siteName = data.siteName;
+          setSites(data.sites);
+          setSiteSelection(siteName);
+          setNewSiteName('');
+        } catch {
+          notify('Could not reach the server. The site was not added.', 'error');
+          return;
+        }
+      }
+      const body = {
+        name: form.get('name'),
+        mobile: form.get('mobile'),
+        email: form.get('email'),
+        designation: form.get('designation'),
+        companyId,
+        siteName,
+        joiningDate: form.get('joiningDate'),
+        dailySalaryPaise: Math.round(Number(form.get('dailySalary')) * 100),
+      };
+      try {
+        const response = await fetch('/api/employees', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        if (!response.ok) notify(data.error || 'Unable to create employee.', 'error');
+        else {
+          setResult(data.credentials);
+          notify('Employee created. Share the temporary password securely.');
+        }
       } catch {
-        notify('Could not reach the server. The site was not added.', 'error');
-        return;
+        notify('Could not reach the server. Check your connection and try again.', 'error');
       }
-    }
-    const body = {
-      name: form.get('name'),
-      mobile: form.get('mobile'),
-      email: form.get('email'),
-      designation: form.get('designation'),
-      companyId,
-      siteName,
-      joiningDate: form.get('joiningDate'),
-      dailySalaryPaise: Math.round(Number(form.get('dailySalary')) * 100),
-    };
-    try {
-      const response = await fetch('/api/employees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const data = await response.json();
-      if (!response.ok) notify(data.error || 'Unable to create employee.', 'error');
-      else {
-        setResult(data.credentials);
-        notify('Employee created. Share the temporary password securely.');
-      }
-    } catch {
-      notify('Could not reach the server. Check your connection and try again.', 'error');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -107,7 +125,7 @@ export default function NewEmployee() {
           <button className="button" onClick={copyCredentials}>Copy credentials</button>
         </section>
       ) : (
-        <form className="card" onSubmit={submit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 15 }}>
+        <form className="card" onSubmit={submit} aria-busy={busy} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 15 }}>
           {[
             ['name', 'Full name', 'text'],
             ['mobile', 'Mobile number', 'tel'],
@@ -123,6 +141,7 @@ export default function NewEmployee() {
                 name={name}
                 type={type}
                 required={!['email', 'designation'].includes(name)}
+                disabled={busy}
                 min={type === 'number' ? 0 : undefined}
                 step={type === 'number' ? '.01' : undefined}
                 style={{ display: 'block', width: '100%', marginTop: 7 }}
@@ -136,10 +155,13 @@ export default function NewEmployee() {
               className="input"
               name="companyId"
               value={companyId}
+              disabled={busy}
               onChange={event => {
                 setCompanyId(event.target.value);
                 setSiteSelection('');
                 setNewSiteName('');
+                setSites([]);
+                setSitesLoading(true);
               }}
               required
               style={{ display: 'block', width: '100%', marginTop: 7 }}
@@ -155,10 +177,10 @@ export default function NewEmployee() {
               value={siteSelection}
               onChange={event => setSiteSelection(event.target.value)}
               required
-              disabled={!companyId}
+              disabled={!companyId || sitesLoading || busy}
               style={{ display: 'block', width: '100%', marginTop: 7 }}
             >
-              <option value="" disabled>Choose site</option>
+              <option value="" disabled>{sitesLoading ? 'Loading sites…' : 'Choose site'}</option>
               {sites.map(site => <option key={site} value={site}>{site}</option>)}
               <option value={otherSite}>Other — add a site</option>
             </select>
@@ -169,6 +191,7 @@ export default function NewEmployee() {
               <input
                 className="input"
                 value={newSiteName}
+                disabled={busy}
                 onChange={event => setNewSiteName(event.target.value)}
                 required
                 maxLength={100}
@@ -177,7 +200,9 @@ export default function NewEmployee() {
             </label>
           )}
           <div style={{ gridColumn: '1/-1', display: 'flex', gap: 12, alignItems: 'center' }}>
-            <button className="button">Create employee</button>
+            <button className="button" disabled={busy || sitesLoading}>
+              {busy ? 'Creating employee…' : 'Create employee'}
+            </button>
           </div>
         </form>
       )}

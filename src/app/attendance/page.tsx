@@ -18,6 +18,8 @@ export default function AttendancePage() {
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [date, setDate] = useState(localDay());
   const [message, setMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [dirty, setDirty] = useState(false);
   const [sites, setSites] = useState<string[]>([]);
@@ -25,51 +27,75 @@ export default function AttendancePage() {
   const [shiftStart, setShiftStart] = useState('09:00');
   const [shiftEnd, setShiftEnd] = useState('18:00');
 
-  async function load(day: string, site: string) {
-    const employeeResponse = await fetch(`/api/employees?active=1&siteName=${encodeURIComponent(site)}`);
-    if (!employeeResponse.ok) {
-      setMessage('Sign in as an administrator to load employees.');
-      notify('Sign in as an administrator to load employees.', 'error');
-      return;
-    }
-    const list: Employee[] = await employeeResponse.json();
-    setEmployees(list);
-    const attendanceResponse = await fetch(`/api/attendance?month=${day.slice(0, 7)}&siteName=${encodeURIComponent(site)}`);
-    if (!attendanceResponse.ok) {
-      notify('Attendance for this site could not be loaded.', 'error');
-      return;
-    }
-    const existing: any[] = await attendanceResponse.json();
-    const byDateAndEmployee = new Map(existing.map(record => [`${record.employee?.employeeId}:${String(record.date).slice(0, 10)}`, record]));
-    const serverRows = Object.fromEntries(list.map(employee => {
-      const old: any = byDateAndEmployee.get(`${employee.employeeId}:${day}`);
-      return [employee.employeeId, {
-        employeeId: employee.employeeId,
-        status: old?.status || 'Not Marked',
-        otHours: old?.otHours || undefined,
-        otReason: old?.changeReason || '',
-        arrivalTime: old?.arrivalTime || '',
-        departureTime: old?.departureTime || '',
-        employeeConfirmedAt: old?.employeeConfirmedAt || null,
-        remarks: old?.remarks || '',
-        manualOT: false,
-      }];
-    }));
-    const key = draftKey(day, site);
-    const draft = localStorage.getItem(key);
-    if (draft) {
-      try {
-        setRows({ ...serverRows, ...JSON.parse(draft) });
-        setDirty(true);
-        setMessage('Recovered an unsaved draft for this site. Save to confirm it.');
-        return;
-      } catch {
-        localStorage.removeItem(key);
-      }
-    }
-    setRows(serverRows);
+  async function load(day: string, site: string, signal: AbortSignal) {
+    setIsLoading(true);
+    setEmployees([]);
+    setRows({});
     setDirty(false);
-    setMessage('');
+    setMessage(`Loading attendance for ${site}…`);
+    try {
+      const [employeeResponse, attendanceResponse] = await Promise.all([
+        fetch(`/api/employees?active=1&siteName=${encodeURIComponent(site)}`, { signal }),
+        fetch(`/api/attendance?date=${day}&siteName=${encodeURIComponent(site)}`, { signal }),
+      ]);
+      if (signal.aborted) return;
+      if (!employeeResponse.ok) {
+        setEmployees([]);
+        setRows({});
+        setMessage('Sign in as an administrator to load employees.');
+        notify('Sign in as an administrator to load employees.', 'error');
+        return;
+      }
+      const list: Employee[] = await employeeResponse.json();
+      setEmployees(list);
+      if (!attendanceResponse.ok) {
+        setEmployees([]);
+        setRows({});
+        setMessage('Attendance could not be loaded.');
+        notify('Attendance for this site could not be loaded.', 'error');
+        return;
+      }
+      const existing: any[] = await attendanceResponse.json();
+      const byDateAndEmployee = new Map(existing.map(record => [`${record.employee?.employeeId}:${String(record.date).slice(0, 10)}`, record]));
+      const serverRows = Object.fromEntries(list.map(employee => {
+        const old: any = byDateAndEmployee.get(`${employee.employeeId}:${day}`);
+        return [employee.employeeId, {
+          employeeId: employee.employeeId,
+          status: old?.status || 'Not Marked',
+          otHours: old?.otHours || undefined,
+          otReason: old?.changeReason || '',
+          arrivalTime: old?.arrivalTime || '',
+          departureTime: old?.departureTime || '',
+          employeeConfirmedAt: old?.employeeConfirmedAt || null,
+          remarks: old?.remarks || '',
+          manualOT: false,
+        }];
+      }));
+      const key = draftKey(day, site);
+      const draft = localStorage.getItem(key);
+      if (draft) {
+        try {
+          setRows({ ...serverRows, ...JSON.parse(draft) });
+          setDirty(true);
+          setMessage('Recovered an unsaved draft for this site. Save to confirm it.');
+          return;
+        } catch {
+          localStorage.removeItem(key);
+        }
+      }
+      setRows(serverRows);
+      setDirty(false);
+      setMessage('');
+    } catch {
+      if (!signal.aborted) {
+        setEmployees([]);
+        setRows({});
+        notify('Could not reach the server. Attendance was not loaded.', 'error');
+        setMessage('Attendance could not be loaded.');
+      }
+    } finally {
+      if (!signal.aborted) setIsLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -93,7 +119,10 @@ export default function AttendancePage() {
   }, []);
 
   useEffect(() => {
-    if (siteName) void load(date, siteName);
+    if (!siteName) return;
+    const controller = new AbortController();
+    void load(date, siteName, controller.signal);
+    return () => controller.abort();
   }, [date, siteName]);
 
   useEffect(() => {
@@ -130,10 +159,12 @@ export default function AttendancePage() {
   }
 
   async function save() {
+    if (isSaving || isLoading) return;
     if (!siteName) {
       notify('Choose a site before marking attendance.', 'error');
       return;
     }
+    setIsSaving(true);
     const payload = employees.map(employee => {
       const row = rows[employee.employeeId];
       return {
@@ -160,10 +191,15 @@ export default function AttendancePage() {
       notify('Attendance marked successfully.');
       localStorage.removeItem(draftKey(date, siteName));
       setDirty(false);
-      setMessage('');
-      await load(date, siteName);
+      setMessage('Attendance saved.');
+      setRows(current => Object.fromEntries(employees.map(employee => [
+        employee.employeeId,
+        { ...current[employee.employeeId], employeeConfirmedAt: null, manualOT: false },
+      ])));
     } catch {
       notify('We could not connect. Attendance was not marked.', 'error');
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -194,17 +230,19 @@ export default function AttendancePage() {
           <p className="eyebrow">Enter approved overtime for Present, Half Day, Weekly Off or Holiday. Adding a reason is optional.</p>
           <div className="toolbar">
             <label className="metric-label">Date
-              <input className="input" type="date" value={date} onChange={event => { setDirty(false); setDate(event.target.value); }} />
+              <input className="input" type="date" value={date} disabled={isLoading || isSaving} onChange={event => { setDirty(false); setDate(event.target.value); }} />
             </label>
             <label className="metric-label">Site
-              <select className="input" value={siteName} onChange={event => { setDirty(false); setSiteName(event.target.value); }} disabled={!sites.length}>
+              <select className="input" value={siteName} onChange={event => { setDirty(false); setSiteName(event.target.value); }} disabled={!sites.length || isLoading || isSaving}>
                 {sites.map(site => <option key={site} value={site}>{site}</option>)}
               </select>
             </label>
             <input className="input" placeholder="Search employee" value={query} onChange={event => setQuery(event.target.value)} />
-            <button className="button secondary" onClick={() => markAll('Present')}>Mark visible present</button>
-            <button className="button secondary" onClick={() => { if (confirm('Mark all visible employees absent?')) markAll('Absent'); }}>Mark visible absent</button>
-            <button className="button" onClick={save}>Mark Attendance</button>
+            <button className="button secondary" disabled={isLoading || isSaving} onClick={() => markAll('Present')}>Mark visible present</button>
+            <button className="button secondary" disabled={isLoading || isSaving} onClick={() => { if (confirm('Mark all visible employees absent?')) markAll('Absent'); }}>Mark visible absent</button>
+            <button className="button" disabled={isLoading || isSaving || !employees.length} onClick={save}>
+              {isSaving ? 'Saving…' : isLoading ? 'Loading…' : 'Mark Attendance'}
+            </button>
           </div>
           <div className="toolbar" style={{ marginTop: -8 }}>
             {Object.entries(counts).map(([label, count]) => <span key={label} className="badge">{label}: {count}</span>)}
@@ -220,27 +258,27 @@ export default function AttendancePage() {
                     return (
                       <tr key={employee.employeeId}>
                         <td><b>{employee.name}</b><br /><span className="eyebrow">{employee.employeeId}</span></td>
-                        <td><select className="input" value={row?.status || 'Not Marked'} onChange={event => change(employee.employeeId, 'status', event.target.value)}>{['Not Marked', 'Present', 'Absent', 'Half Day', 'Leave', 'Weekly Off', 'Holiday'].map(status => <option key={status}>{status}</option>)}</select></td>
+                        <td><select className="input" disabled={isLoading || isSaving} value={row?.status || 'Not Marked'} onChange={event => change(employee.employeeId, 'status', event.target.value)}>{['Not Marked', 'Present', 'Absent', 'Half Day', 'Leave', 'Weekly Off', 'Holiday'].map(status => <option key={status}>{status}</option>)}</select></td>
                         <td>{row?.employeeConfirmedAt ? <span className="badge green">Confirmed</span> : <span className="badge amber">Waiting</span>}</td>
                         <td>
-                          <input className="input" aria-label={`${employee.name} arrival time`} type="time" value={row?.arrivalTime || ''} onChange={event => change(employee.employeeId, 'arrivalTime', event.target.value)} />
+                          <input className="input" aria-label={`${employee.name} arrival time`} type="time" disabled={isLoading || isSaving} value={row?.arrivalTime || ''} onChange={event => change(employee.employeeId, 'arrivalTime', event.target.value)} />
                           {row?.arrivalTime && row.arrivalTime > shiftStart && <small className="block text-rose-700">Late (after {shiftStart})</small>}
                         </td>
                         <td>
-                          <input className="input" aria-label={`${employee.name} departure time`} type="time" value={row?.departureTime || ''} onChange={event => change(employee.employeeId, 'departureTime', event.target.value)} />
+                          <input className="input" aria-label={`${employee.name} departure time`} type="time" disabled={isLoading || isSaving} value={row?.departureTime || ''} onChange={event => change(employee.employeeId, 'departureTime', event.target.value)} />
                           {row?.departureTime && row.departureTime < shiftEnd && <small className="block text-amber-700">Early (before {shiftEnd})</small>}
                         </td>
                         <td>
-                          <input className="input" aria-label={`${employee.name} overtime hours`} type="number" min="0" max="24" step=".25" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={isOvertimeAllowed(row?.status || 'Not Marked') ? row?.otHours ?? '' : ''} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', event.target.value === '' ? '' : Number(event.target.value)); }} />
-                          <input className="input" aria-label={`${employee.name} overtime reason (optional)`} placeholder="Optional OT reason" disabled={!isOvertimeAllowed(row?.status || 'Not Marked')} value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
+                          <input className="input" aria-label={`${employee.name} overtime hours`} type="number" min="0" max="24" step=".25" disabled={isLoading || isSaving || !isOvertimeAllowed(row?.status || 'Not Marked')} value={isOvertimeAllowed(row?.status || 'Not Marked') ? row?.otHours ?? '' : ''} onChange={event => { change(employee.employeeId, 'manualOT', true); change(employee.employeeId, 'otHours', event.target.value === '' ? '' : Number(event.target.value)); }} />
+                          <input className="input" aria-label={`${employee.name} overtime reason (optional)`} placeholder="Optional OT reason" disabled={isLoading || isSaving || !isOvertimeAllowed(row?.status || 'Not Marked')} value={row?.otReason || ''} onChange={event => change(employee.employeeId, 'otReason', event.target.value)} style={{ marginTop: 4 }} />
                         </td>
-                        <td><input className="input" value={row?.remarks || ''} onChange={event => change(employee.employeeId, 'remarks', event.target.value)} /></td>
+                        <td><input className="input" disabled={isLoading || isSaving} value={row?.remarks || ''} onChange={event => change(employee.employeeId, 'remarks', event.target.value)} /></td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-              {!visible.length && <p style={{ padding: 30, textAlign: 'center' }}>{siteName ? 'No active employees assigned to this site.' : 'Choose a site to view employees.'}</p>}
+              {!visible.length && <p style={{ padding: 30, textAlign: 'center' }}>{isLoading ? 'Loading employees…' : siteName ? 'No active employees assigned to this site.' : 'Choose a site to view employees.'}</p>}
             </div>
           </div>
         </div>
