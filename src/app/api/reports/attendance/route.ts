@@ -63,7 +63,6 @@ export async function GET(req: Request) {
   const { daysInMonth, rows } = buildAttendanceCalendar(employees, attendanceRows, month);
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Attendance');
-  const [exportYear, exportMonth] = month.split('-').map(Number);
   sheet.columns = [
     { width: 8 },
     { width: 18 },
@@ -78,30 +77,18 @@ export async function GET(req: Request) {
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF0FF' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
-  sheet.getCell('A2').value = `Monthly attendance calendar${siteName ? ` - ${siteName}` : ''} - ${month}`;
+  sheet.getCell('A2').value = `Attendance Report${siteName ? ` - ${siteName}` : ''} - ${month}`;
   sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
+  sheet.getRow(2).font = { bold: true, size: 12, color: { argb: 'FF52657A' } };
   sheet.getRow(2).height = 22;
-  sheet.mergeCells(3, 1, 3, sheet.columnCount);
-  sheet.getCell('A3').value = 'P = Present   |   A = Absent   |   H = Holiday   |   L = Leave   |   HD = Half Day   |   WO = Weekly Off   |   - = Not Marked';
-  sheet.getRow(3).alignment = { horizontal: 'center', vertical: 'middle' };
-  sheet.getRow(3).font = { bold: true, size: 9, color: { argb: 'FF344054' } };
-  sheet.getRow(3).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7FB' } };
-  sheet.getRow(3).height = 20;
   const headerRow = sheet.addRow([
     'S.No.',
     'Employee ID',
     'Employee name',
     'Site',
-    ...Array.from(
-      { length: daysInMonth },
-      (_, index) => new Date(Date.UTC(exportYear, exportMonth - 1, index + 1)),
-    ),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
   ]);
   headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
-  for (let day = 0; day < daysInMonth; day++) {
-    headerRow.getCell(5 + day).numFmt = 'd';
-  }
   headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
   headerRow.height = 28;
@@ -156,8 +143,8 @@ export async function GET(req: Request) {
     };
   });
   const lastColumn = sheet.getColumn(sheet.columnCount).letter;
-  sheet.autoFilter = `A4:${lastColumn}4`;
-  sheet.views = [{ state: 'frozen', xSplit: 4, ySplit: 4 }];
+  sheet.autoFilter = `A3:${lastColumn}3`;
+  sheet.views = [{ state: 'frozen', xSplit: 4, ySplit: 3 }];
   const buffer = await workbook.xlsx.writeBuffer();
   const suffix = siteName ? `-${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';
   return new NextResponse(buffer, {
