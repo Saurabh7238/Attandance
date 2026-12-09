@@ -317,6 +317,11 @@ a:focus-visible {
   color: #5c39c9;
 }
 
+.attendance-actions {
+  justify-content: flex-end;
+  margin: 14px 0 18px;
+}
+
 .toast {
   position: fixed;
   z-index: 80;
@@ -1161,6 +1166,11 @@ a:focus-visible {
 
   .action-list {
     width: 100%;
+  }
+
+  .attendance-actions {
+    justify-content: stretch;
+    margin-top: 12px;
   }
 
   .action-list > .button {
