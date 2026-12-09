@@ -82,20 +82,20 @@ export async function GET(req: Request) {
     body = rows.map(row => [
       row.employeeId,
       row.name,
-      `INR ${(row.perDaySalaryPaise / 100).toFixed(2)}`,
+      (row.perDaySalaryPaise / 100).toFixed(2),
       row.siteName,
       ...row.days.map(day => `${payrollStatusCode[day.status] || '-'}\n${day.otHours ? day.otHours.toFixed(2) : '0'}`),
       row.totalDays,
       row.present,
       row.half,
       row.absent,
-      `INR ${(row.attendancePayPaise / 100).toFixed(2)}`,
-      `INR ${(row.otRatePaise / 100).toFixed(2)}`,
+      (row.attendancePayPaise / 100).toFixed(2),
+      (row.otRatePaise / 100).toFixed(2),
       row.totalOtHours.toFixed(2),
-      `INR ${(row.otAmountPaise / 100).toFixed(2)}`,
-      `INR ${(row.advancesPaise / 100).toFixed(2)}`,
+      (row.otAmountPaise / 100).toFixed(2),
+      (row.advancesPaise / 100).toFixed(2),
       row.advanceDates.join(', ') || '-',
-      `INR ${(row.netPaise / 100).toFixed(2)}`,
+      (row.netPaise / 100).toFixed(2),
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
     const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions after subtracting advances.";
