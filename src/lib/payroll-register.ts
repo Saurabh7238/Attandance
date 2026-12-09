@@ -27,6 +27,7 @@ export type PayrollRegisterRow = {
   advanceDates: string[];
   deductionsPaise: number;
   adjustmentsPaise: number;
+  totalSalaryPaise: number;
   netPaise: number;
   paidPaise: number;
   status: string;
@@ -75,9 +76,10 @@ export function buildPayrollRegister(
     const bonusPaise = Number(snapshot.bonusPaise ?? calculation.bonusPaise);
     const advancesPaise = Number(snapshot.advancesPaise ?? calculation.advancesPaise);
     const deductionsPaise = Number(snapshot.deductionsPaise ?? calculation.deductionsPaise);
+    const totalSalaryPaise = attendancePayPaise + otAmountPaise + bonusPaise - deductionsPaise;
     const netPaise = isFinalized
       ? Number(saved.totalPaise ?? snapshot.totalPaise ?? calculation.totalPaise)
-      : calculation.totalPaise;
+      : Math.max(0, totalSalaryPaise - advancesPaise);
     const paidPaise = employeeTransactions
       .filter(transaction => transaction.kind === 'Payment')
       .reduce((sum, transaction) => sum + Number(transaction.amountPaise || 0), 0);
@@ -121,6 +123,7 @@ export function buildPayrollRegister(
       advanceDates,
       deductionsPaise,
       adjustmentsPaise: bonusPaise - advancesPaise - deductionsPaise,
+      totalSalaryPaise,
       netPaise,
       paidPaise,
       status: paidPaise >= netPaise && paidPaise > 0

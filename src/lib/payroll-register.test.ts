@@ -21,6 +21,7 @@ describe('monthly payroll register', () => {
     const transactions = [
       { employee: 'employee-1', kind: 'Bonus', amountPaise: 5000 },
       { employee: 'employee-1', kind: 'Advance', amountPaise: 2000 },
+      { employee: 'employee-1', kind: 'Advance', amountPaise: 3000 },
       { employee: 'employee-1', kind: 'Deduction', amountPaise: 1000 },
     ];
 
@@ -44,8 +45,10 @@ describe('monthly payroll register', () => {
     assert.equal(row.attendancePayPaise, 75000);
     assert.equal(row.otAmountPaise, 15625);
     assert.equal(row.grossPaise, row.attendancePayPaise + row.otAmountPaise);
-    assert.equal(row.adjustmentsPaise, 2000);
-    assert.equal(row.netPaise, 92625);
+    assert.equal(row.advancesPaise, 5000);
+    assert.equal(row.adjustmentsPaise, -1000);
+    assert.equal(row.totalSalaryPaise, 94625);
+    assert.equal(row.netPaise, 89625);
   });
 
   it('uses the correct number of date columns for each month length', () => {

@@ -97,17 +97,17 @@ export async function GET(req: Request) {
       row.totalOtHours.toFixed(2),
       (row.otAmountPaise / 100).toFixed(2),
       (row.advancesPaise / 100).toFixed(2),
-      row.advanceDates.join(', ') || '-',
-      (row.netPaise / 100).toFixed(2),
+      row.advanceDates.join('\n') || '-',
+      (row.totalSalaryPaise / 100).toFixed(2),
       (row.paidPaise / 100).toFixed(2),
-      (Math.max(0, row.netPaise - row.paidPaise) / 100).toFixed(2),
+      (row.netPaise / 100).toFixed(2),
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
-    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions after subtracting advances.";
+    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions. Net amount is total salary minus all advances.";
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);
-    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 14, 10, 17, 14, 12, 14];
+    const summaryWidths = [8, 8, 7, 8, 14, 10, 10, 15, 12, 22, 14, 12, 14];
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 4, { cellWidth: 5.4, halign: 'center' }]),
     );
@@ -129,7 +129,7 @@ export async function GET(req: Request) {
         3: { cellWidth: 18 },
         ...dayColumnStyles,
         ...summaryColumnStyles,
-        [headers.length - 3]: { cellWidth: 14, halign: 'right', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
+        [headers.length - 1]: { cellWidth: 14, halign: 'right', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
       },
     });
   } else {

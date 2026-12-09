@@ -42,7 +42,7 @@ export async function GET(req: Request) {
     'Paid',
     'Net amount',
   ];
-  const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 17, 20, 18, 20];
+  const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 22, 20, 18, 20];
   sheet.columns = [
     { width: 17 },
     { width: 25 },
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
   sheet.getCell('A2').value = `Monthly payroll report${siteName ? ` - ${siteName}` : ''} - ${month}`;
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
   sheet.mergeCells(3, 1, 3, sheet.columnCount);
-  sheet.getCell('A3').value = "Each date cell shows attendance status and OT hours. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions after subtracting advances.";
+  sheet.getCell('A3').value = "Each date cell shows attendance status and OT hours. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions. Net amount is total salary minus all advances.";
   sheet.getRow(3).font = { italic: true, size: 9, color: { argb: 'FF52657A' } };
   const [year, selectedMonth] = month.split('-').map(Number);
   const dateHeaders = Array.from(
@@ -82,6 +82,7 @@ export async function GET(req: Request) {
   for (let day = 0; day < daysInMonth; day++) {
     headerRow.getCell(5 + day).numFmt = 'd/m/yyyy';
   }
+  const firstSummaryColumn = 5 + daysInMonth;
 
   for (const row of rows) {
     const reportRow = sheet.addRow([
@@ -99,10 +100,10 @@ export async function GET(req: Request) {
       row.totalOtHours,
       row.otAmountPaise / 100,
       row.advancesPaise / 100,
-      row.advanceDates.join(', '),
-      row.netPaise / 100,
+      row.advanceDates.join('\n'),
+      row.totalSalaryPaise / 100,
       row.paidPaise / 100,
-      Math.max(0, row.netPaise - row.paidPaise) / 100,
+      row.netPaise / 100,
     ]);
     reportRow.getCell(2).font = { bold: true, color: { argb: 'FF3157D5' } };
     const totalSalaryColumn = sheet.columnCount - 2;
@@ -112,10 +113,11 @@ export async function GET(req: Request) {
       pattern: 'solid',
       fgColor: { argb: 'FFE7F7EE' },
     };
+    reportRow.getCell(firstSummaryColumn + 9).alignment = { vertical: 'middle', wrapText: true };
+    reportRow.height = Math.max(30, row.advanceDates.length * 15);
   }
 
   const firstDateColumn = 5;
-  const firstSummaryColumn = firstDateColumn + daysInMonth;
   sheet.getColumn(3).numFmt = '₹#,##0.00';
   for (let day = 0; day < daysInMonth; day++) {
     sheet.getColumn(firstDateColumn + day).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
