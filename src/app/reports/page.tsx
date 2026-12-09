@@ -31,15 +31,27 @@ export default function Reports() {
       })
       .then(data => setSites(data.sites))
       .catch(() => notify('We could not load site options for attendance reports.', 'error'));
-    fetch('/api/dashboard')
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadingTrend(true);
+    fetch(`/api/dashboard?trendMonth=${encodeURIComponent(month)}`, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error('Reports could not be loaded.');
         return response.json();
       })
-      .then(data => setTrend(data.trend as TrendRow[]))
-      .catch(() => notify('We could not load the attendance, overtime, and payroll charts.', 'error'))
-      .finally(() => setLoadingTrend(false));
-  }, []);
+      .then(data => {
+        if (!controller.signal.aborted) setTrend(data.trend as TrendRow[]);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) notify('We could not load the attendance, overtime, and payroll charts.', 'error');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingTrend(false);
+      });
+    return () => controller.abort();
+  }, [month]);
 
   const site = siteName ? `&siteName=${encodeURIComponent(siteName)}` : '';
   const exports = [

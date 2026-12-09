@@ -23,7 +23,7 @@ type TrendRow = {
   pending: number;
 };
 
-const shortMonth = (value: string) => value.slice(5);
+const dayOfMonth = (value: string) => value.slice(8);
 
 export function ReportsCharts({ data }: { data: TrendRow[] }) {
   return (
@@ -34,7 +34,7 @@ export function ReportsCharts({ data }: { data: TrendRow[] }) {
          <ResponsiveContainer width="100%" height="100%">
            <BarChart data={data}>
              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-             <XAxis dataKey="month" tickFormatter={shortMonth} />
+             <XAxis dataKey="month" tickFormatter={dayOfMonth} interval="preserveStartEnd" minTickGap={12} />
              <YAxis allowDecimals={false} />
              <Tooltip />
              <Legend />
@@ -51,7 +51,7 @@ export function ReportsCharts({ data }: { data: TrendRow[] }) {
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="month" tickFormatter={shortMonth} />
+              <XAxis dataKey="month" tickFormatter={dayOfMonth} interval="preserveStartEnd" minTickGap={12} />
               <YAxis />
               <Tooltip />
               <Line type="monotone" dataKey="otHours" name="OT hours" stroke="#7047eb" strokeWidth={3} />
@@ -65,7 +65,7 @@ export function ReportsCharts({ data }: { data: TrendRow[] }) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="month" tickFormatter={shortMonth} />
+              <XAxis dataKey="month" tickFormatter={dayOfMonth} interval="preserveStartEnd" minTickGap={12} />
               <YAxis tickFormatter={value => `₹${Math.round(value / 1000)}k`} />
               <Tooltip formatter={(value: number) => `₹${(value / 100).toLocaleString('en-IN')}`} />
               <Legend />

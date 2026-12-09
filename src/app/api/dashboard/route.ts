@@ -1,15 +1,24 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Attendance, Employee, Payroll } from '@/lib/models';
+import { Attendance, Employee, Payroll, SalaryTransaction } from '@/lib/models';
 import { selectedCompanyId } from '@/lib/companies';
 import { companySites } from '@/lib/sites';
+import { buildMonthlyReportTrend } from '@/lib/report-trends';
 
 export async function GET(req: Request) {
   const session = await auth();
   if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const companyId = selectedCompanyId(req);
-  const dateValue = new URL(req.url).searchParams.get('date');
+  const search = new URL(req.url).searchParams;
+  const dateValue = search.get('date');
+  const trendMonth = search.get('trendMonth');
+  if (trendMonth && (
+    !/^\d{4}-\d{2}$/.test(trendMonth)
+    || new Date(`${trendMonth}-01T00:00:00.000Z`).toISOString().slice(0, 7) !== trendMonth
+  )) {
+    return NextResponse.json({ error: 'trendMonth must be YYYY-MM' }, { status: 400 });
+  }
   let selectedDate: Date;
   if (dateValue) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
@@ -42,23 +51,44 @@ export async function GET(req: Request) {
   const activeIds = activeEmployees.map(employee => employee._id);
   const companyIds = companyEmployees.map(employee => employee._id);
 
-  const [trendRows, payrollRows, todayRows, monthRows, pending] = await Promise.all([
-    Attendance.aggregate([
-      { $match: { employee: { $in: activeIds }, date: { $gte: monthStart, $lt: tomorrow } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$date' } },
-          present: { $sum: { $cond: [{ $eq: ['$status', 'Present'] }, 1, 0] } },
-          absent: { $sum: { $cond: [{ $eq: ['$status', 'Absent'] }, 1, 0] } },
-          half: { $sum: { $cond: [{ $eq: ['$status', 'Half Day'] }, 1, 0] } },
-          otHours: { $sum: '$otHours' },
+  const reportMonthStart = trendMonth
+    ? new Date(`${trendMonth}-01T00:00:00.000Z`)
+    : null;
+  const reportMonthEnd = reportMonthStart
+    ? new Date(Date.UTC(reportMonthStart.getUTCFullYear(), reportMonthStart.getUTCMonth() + 1, 1))
+    : null;
+  const [trendRows, payrollRows, todayRows, monthRows, pending, reportPaymentRows] = await Promise.all([
+    trendMonth
+      ? Attendance.find({ employee: { $in: activeIds }, date: { $gte: reportMonthStart!, $lt: reportMonthEnd! } })
+        .select('date status otHours')
+        .lean()
+      : Attendance.aggregate([
+        { $match: { employee: { $in: activeIds }, date: { $gte: monthStart, $lt: tomorrow } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m', date: '$date' } },
+            present: { $sum: { $cond: [{ $eq: ['$status', 'Present'] }, 1, 0] } },
+            absent: { $sum: { $cond: [{ $eq: ['$status', 'Absent'] }, 1, 0] } },
+            half: { $sum: { $cond: [{ $eq: ['$status', 'Half Day'] }, 1, 0] } },
+            otHours: { $sum: '$otHours' },
+          },
         },
-      },
-    ]),
-    Payroll.find({ month: { $in: keys }, employee: { $in: companyIds } }).select('employee month status totalPaise').lean(),
+      ]),
+    Payroll.find({
+      month: { $in: trendMonth ? [trendMonth] : keys },
+      employee: { $in: companyIds },
+    }).select('employee month status totalPaise').lean(),
     Attendance.find({ employee: { $in: activeIds }, date: { $gte: selectedDate, $lt: tomorrow } }).select('employee status'),
     Attendance.find({ employee: { $in: activeIds }, date: { $gte: new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth(), 1)), $lt: tomorrow } }).select('employee status otHours'),
     Payroll.find({ employee: { $in: activeIds }, month, status: { $ne: 'Paid' } }).select('totalPaise').lean(),
+    trendMonth
+      ? SalaryTransaction.find({
+        employee: { $in: companyIds },
+        month: trendMonth,
+        kind: 'Payment',
+        date: { $gte: reportMonthStart!, $lt: reportMonthEnd! },
+      }).select('employee amountPaise date').lean()
+      : Promise.resolve([]),
   ]);
 
   const mapped = new Map(trendRows.map((row: any) => [row._id, row]));
@@ -77,11 +107,18 @@ export async function GET(req: Request) {
     half: monthRows.filter((row: any) => row.status === 'Half Day').length,
     otHours: monthRows.reduce((total: number, row: any) => total + (row.otHours || 0), 0),
   };
-  const trend = keys.map(monthKey => ({
-    month: monthKey,
-    ...(monthKey === month ? currentMonthTrend : mapped.get(monthKey) || { present: 0, absent: 0, half: 0, otHours: 0 }),
-    ...(payrollMap.get(monthKey) || { paid: 0, pending: 0 }),
-  }));
+  const trend = trendMonth
+    ? buildMonthlyReportTrend(
+      trendMonth,
+      trendRows,
+      payrollRows.filter((row: any) => row.month === trendMonth),
+      reportPaymentRows,
+    )
+    : keys.map(monthKey => ({
+      month: monthKey,
+      ...(monthKey === month ? currentMonthTrend : mapped.get(monthKey) || { present: 0, absent: 0, half: 0, otHours: 0 }),
+      ...(payrollMap.get(monthKey) || { paid: 0, pending: 0 }),
+    }));
   const counts = {
     present: todayRows.filter((row: any) => row.status === 'Present').length,
     absent: todayRows.filter((row: any) => row.status === 'Absent').length,
