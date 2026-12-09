@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck2 } from 'lucide-react';
 import { notify } from '@/lib/toast';
 import { isOvertimeAllowed } from '@/lib/attendance-calc';
 
@@ -233,10 +232,6 @@ export default function AttendancePage() {
             <Link href="/corrections" className="button secondary">Corrections</Link>
             <Link href="/dashboard" className="button secondary">Dashboard</Link>
           </div>
-          <p className="eyebrow flex w-full min-w-0 max-w-full items-start gap-2">
-            <CalendarCheck2 className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
-            <span className="min-w-0 break-words">Record who is present for the selected date and site. Not marked means no attendance has been saved yet.</span>
-          </p>
           <p className="eyebrow">Enter approved overtime for Present, Half Day, Weekly Off or Holiday. Adding a reason is optional.</p>
           <div className="toolbar">
             <label className="metric-label">Date
