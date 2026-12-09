@@ -71,10 +71,12 @@ export async function GET(req: Request) {
   ];
   sheet.mergeCells(1, 1, 1, sheet.columnCount);
   sheet.getCell('A1').value = exportCompany;
+  sheet.getRow(1).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(1).font = { bold: true, size: 16, color: { argb: 'FF17345C' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
   sheet.getCell('A2').value = `Monthly attendance calendar${siteName ? ` - ${siteName}` : ''} - ${month}`;
+  sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
   const headerRow = sheet.addRow([
     'Employee ID',
@@ -85,8 +87,9 @@ export async function GET(req: Request) {
       (_, index) => new Date(Date.UTC(exportYear, exportMonth - 1, index + 1)),
     ),
   ]);
+  headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
   for (let day = 0; day < daysInMonth; day++) {
-    headerRow.getCell(4 + day).numFmt = 'yyyy-mm-dd';
+    headerRow.getCell(4 + day).numFmt = 'd-m-yyyy';
   }
   headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
@@ -95,9 +98,14 @@ export async function GET(req: Request) {
       row.employeeId,
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
-      ...row.days,
+      ...row.days.map((status: string) => status === 'Present' ? 1 : status === 'Absent' ? 0 : status),
     ]);
   }
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber >= 3) {
+      row.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+  });
   const lastColumn = sheet.getColumn(sheet.columnCount).letter;
   sheet.autoFilter = `A3:${lastColumn}3`;
   sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 3 }];
