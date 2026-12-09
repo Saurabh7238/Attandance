@@ -1,0 +1,141 @@
+import { Attendance, Employee, Payroll, SalaryTransaction, Setting } from '@/lib/models';
+import { companySettingKey, defaultCompanyId, type CompanyId } from '@/lib/companies';
+import { isOvertimeAllowed } from '@/lib/attendance-calc';
+import { calculatePayroll } from '@/lib/payroll-calc';
+import { payrollReportSummary } from '@/lib/payroll-report';
+
+export type PayrollRegisterRow = {
+  employeeId: string;
+  name: string;
+  days: { day: number; status: string; otHours: number }[];
+  present: number;
+  half: number;
+  totalOtHours: number;
+  otAmountPaise: number;
+  perDaySalaryPaise: number;
+  attendancePayPaise: number;
+  grossPaise: number;
+  bonusPaise: number;
+  advancesPaise: number;
+  deductionsPaise: number;
+  adjustmentsPaise: number;
+  netPaise: number;
+  paidPaise: number;
+  status: string;
+};
+
+export function buildPayrollRegister(
+  employees: any[],
+  attendanceRows: any[],
+  transactions: any[],
+  savedPayrollRows: any[],
+  policy: any,
+  month: string,
+) {
+  const [year, selectedMonth] = month.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(year, selectedMonth, 0)).getUTCDate();
+  const attendanceByEmployee = new Map<string, any[]>();
+  const transactionsByEmployee = new Map<string, any[]>();
+  const payrollByEmployee = new Map(savedPayrollRows.map(row => [String(row.employee), row]));
+
+  for (const attendance of attendanceRows) {
+    const employeeId = String(attendance.employee);
+    const rows = attendanceByEmployee.get(employeeId) || [];
+    rows.push(attendance);
+    attendanceByEmployee.set(employeeId, rows);
+  }
+  for (const transaction of transactions) {
+    const employeeId = String(transaction.employee);
+    const rows = transactionsByEmployee.get(employeeId) || [];
+    rows.push(transaction);
+    transactionsByEmployee.set(employeeId, rows);
+  }
+
+  const rows: PayrollRegisterRow[] = employees.map(employee => {
+    const employeeId = String(employee._id);
+    const records = attendanceByEmployee.get(employeeId) || [];
+    const employeeTransactions = transactionsByEmployee.get(employeeId) || [];
+    const saved = payrollByEmployee.get(employeeId);
+    const calculation = calculatePayroll(employee, records, policy, employeeTransactions);
+    const isFinalized = !!saved?.finalizedAt && !!saved.snapshot;
+    const snapshot = isFinalized ? { ...calculation, ...saved.snapshot } : calculation;
+    const summary = payrollReportSummary(snapshot, employee, month);
+    const attendanceByDay = new Map(records.map(record => [new Date(record.date).getUTCDate(), record]));
+    const attendancePayPaise = Number(snapshot.basicPaise ?? calculation.basicPaise);
+    const otAmountPaise = Number(snapshot.otPaise ?? calculation.otPaise);
+    const bonusPaise = Number(snapshot.bonusPaise ?? calculation.bonusPaise);
+    const advancesPaise = Number(snapshot.advancesPaise ?? calculation.advancesPaise);
+    const deductionsPaise = Number(snapshot.deductionsPaise ?? calculation.deductionsPaise);
+    const netPaise = isFinalized
+      ? Number(saved.totalPaise ?? snapshot.totalPaise ?? calculation.totalPaise)
+      : calculation.totalPaise;
+    const paidPaise = employeeTransactions
+      .filter(transaction => transaction.kind === 'Payment')
+      .reduce((sum, transaction) => sum + Number(transaction.amountPaise || 0), 0);
+
+    return {
+      employeeId: employee.employeeId,
+      name: employee.name,
+      days: Array.from({ length: daysInMonth }, (_, index) => {
+        const record = attendanceByDay.get(index + 1);
+        const status = record?.status || 'Not Marked';
+        return {
+          day: index + 1,
+          status,
+          otHours: record && isOvertimeAllowed(status) ? Number(record.otHours) || 0 : 0,
+        };
+      }),
+      present: Number(snapshot.present ?? calculation.present) || 0,
+      half: Number(snapshot.half ?? calculation.half) || 0,
+      totalOtHours: summary.otHours,
+      otAmountPaise,
+      perDaySalaryPaise: summary.dailySalaryPaise,
+      attendancePayPaise,
+      grossPaise: attendancePayPaise + otAmountPaise,
+      bonusPaise,
+      advancesPaise,
+      deductionsPaise,
+      adjustmentsPaise: bonusPaise - advancesPaise - deductionsPaise,
+      netPaise,
+      paidPaise,
+      status: paidPaise >= netPaise && paidPaise > 0
+        ? 'Paid'
+        : paidPaise > 0
+          ? 'Partially Paid'
+          : saved?.status || 'Pending',
+    };
+  });
+
+  return { daysInMonth, rows };
+}
+
+export async function getMonthlyPayrollRegister(companyId: CompanyId, month: string, siteName?: string | null) {
+  const [year, selectedMonth] = month.split('-').map(Number);
+  const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
+  const end = new Date(Date.UTC(year, selectedMonth, 1));
+  const employees = await Employee.find({
+    companyId,
+    ...(siteName ? { siteName } : {}),
+  }).lean() as any[];
+  if (!employees.length) return buildPayrollRegister([], [], [], [], {}, month);
+
+  const employeeIds = employees.map(employee => employee._id);
+  const [attendanceRows, transactions, savedPayrollRows, setting] = await Promise.all([
+    Attendance.find({ employee: { $in: employeeIds }, date: { $gte: start, $lt: end } }).lean(),
+    SalaryTransaction.find({ employee: { $in: employeeIds }, month }).lean(),
+    Payroll.find({ month, employee: { $in: employeeIds } }).lean(),
+    Setting.findOne({ key: companySettingKey('application', companyId) }).lean(),
+  ]);
+  let policySetting: any = setting;
+  if (!policySetting && companyId === defaultCompanyId) {
+    policySetting = await Setting.findOne({ key: 'application' }).lean();
+  }
+  return buildPayrollRegister(
+    employees,
+    attendanceRows,
+    transactions,
+    savedPayrollRows,
+    policySetting?.value || {},
+    month,
+  );
+}

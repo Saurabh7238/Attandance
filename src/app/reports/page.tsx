@@ -45,8 +45,8 @@ export default function Reports() {
   const exports = [
     ['Monthly attendance Excel', `/api/reports/attendance?month=${month}${employee}${site}`],
     ['Monthly attendance PDF', `/api/reports/pdf?kind=attendance&month=${month}${employee}${site}`],
-    ['Monthly payroll Excel', `/api/reports/payroll?month=${month}`],
-    ['Payroll PDF', `/api/reports/pdf?kind=payroll&month=${month}`],
+    ['Monthly payroll Excel', `/api/reports/payroll?month=${month}${site}`],
+    ['Payroll PDF', `/api/reports/pdf?kind=payroll&month=${month}${site}`],
   ];
 
   return (
@@ -59,7 +59,7 @@ export default function Reports() {
           <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
         </label>
         <input className="input" placeholder="Employee ID (optional)" value={employeeId} onChange={event => setEmployeeId(event.target.value)} />
-        <label className="metric-label">Attendance site
+        <label className="metric-label">Site
           <select className="input" value={siteName} onChange={event => setSiteName(event.target.value)}>
             <option value="">All sites</option>
             {sites.map(siteOption => <option key={siteOption} value={siteOption}>{siteOption}</option>)}

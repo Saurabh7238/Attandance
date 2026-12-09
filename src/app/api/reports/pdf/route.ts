@@ -3,11 +3,21 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Attendance, Employee, Payroll } from '@/lib/models';
+import { Attendance, Employee } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
-import { payrollReportSummary } from '@/lib/payroll-report';
+import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
+
+const payrollStatusCode: Record<string, string> = {
+  Present: 'P',
+  'Half Day': 'HD',
+  Absent: 'A',
+  Leave: 'L',
+  'Weekly Off': 'WO',
+  Holiday: 'H',
+  'Not Marked': '-',
+};
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -31,77 +41,78 @@ export async function GET(req: Request) {
     reportEmployee = await Employee.findById(session.user.id).select('_id employeeId name companyId').lean();
     if (!reportEmployee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const doc = new jsPDF({ orientation: 'landscape' });
+  const doc = new jsPDF({ orientation: 'landscape', format: kind === 'payroll' ? 'a3' : 'a4' });
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);
   let selectedCompany = 'Rosterly Workforce';
   if (session.user.role === 'admin') selectedCompany = await companyDisplayName(selectedCompanyId(req));
   else if (isCompanyId(reportEmployee?.companyId)) selectedCompany = await companyDisplayName(reportEmployee.companyId);
-  const requestedSite = url.searchParams.get('siteName');
-  if (requestedSite && kind === 'attendance' && session.user.role === 'admin' && !await siteBelongsToCompany(selectedCompanyId(req), requestedSite)) {
+  const requestedSite = session.user.role === 'admin' ? url.searchParams.get('siteName') : null;
+  if (requestedSite && !await siteBelongsToCompany(selectedCompanyId(req), requestedSite)) {
     return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
   }
   doc.setFontSize(10);
-  doc.text(`${selectedCompany}${requestedSite && kind === 'attendance' ? `  |  ${requestedSite}` : ''}  |  ${month}`, 14, 24);
+  doc.text(`${selectedCompany}${requestedSite ? `  |  ${requestedSite}` : ''}  |  ${month}`, 14, 24);
 
   let body: (string | number)[][] = [];
   if (kind === 'payroll') {
-    const companyEmployees = await Employee.find({ companyId: selectedCompanyId(req) }).select('_id').lean();
-    const rows = await Payroll.find({ month, employee: { $in: companyEmployees.map(employee => employee._id) } })
-      .populate('employee', 'employeeId name dailySalaryPaise rates')
-      .lean() as any[];
-    body = rows.map(row => {
-      const payroll = row.snapshot || {};
-      const summary = payrollReportSummary(payroll, row.employee || {}, month);
-      return [
-        payroll.employeeId || row.employee?.employeeId,
-        payroll.name || row.employee?.name,
-        summary.present,
-        summary.absent,
-        summary.half,
-        `INR ${(summary.dailySalaryPaise / 100).toFixed(2)}`,
-        `INR ${(summary.otRatePaise / 100).toFixed(2)}`,
-        summary.otHours.toFixed(2),
-        `INR ${(summary.formulaSalaryPaise / 100).toFixed(2)}`,
-        `INR ${((row.totalPaise || 0) / 100).toFixed(2)}`,
-        row.status,
-      ];
-    });
-    doc.setFontSize(7);
-    doc.text(
-      'OT pay uses daily salary / 8 per recorded OT hour. Payroll net includes paid-day policies and adjustments.',
-      14,
-      30,
+    const { daysInMonth, rows } = await getMonthlyPayrollRegister(selectedCompanyId(req), month, requestedSite);
+    const headers = [
+      'Employee ID',
+      'Name',
+      ...Array.from({ length: daysInMonth }, (_, index) => String(index + 1).padStart(2, '0')),
+      'Present',
+      'Half',
+      'Total OT',
+      'OT amount',
+      'Per-day salary',
+      'Attendance pay',
+      'Gross salary',
+      'Adjustments',
+      'Net payroll',
+      'Paid',
+      'Status',
+    ];
+    body = rows.map(row => [
+      row.employeeId,
+      row.name,
+      ...row.days.map(day => `${payrollStatusCode[day.status] || '-'}\n${day.otHours ? day.otHours.toFixed(2) : '0'}`),
+      row.present,
+      row.half,
+      row.totalOtHours.toFixed(2),
+      `INR ${(row.otAmountPaise / 100).toFixed(2)}`,
+      `INR ${(row.perDaySalaryPaise / 100).toFixed(2)}`,
+      `INR ${(row.attendancePayPaise / 100).toFixed(2)}`,
+      `INR ${(row.grossPaise / 100).toFixed(2)}`,
+      `INR ${(row.adjustmentsPaise / 100).toFixed(2)}`,
+      `INR ${(row.netPaise / 100).toFixed(2)}`,
+      `INR ${(row.paidPaise / 100).toFixed(2)}`,
+      row.status,
+    ]);
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Per-day salary is the month-end rate; attendance pay uses each date's effective rate and paid-day policies. Gross = attendance pay + OT amount; net includes adjustments.";
+    doc.setFontSize(6);
+    const noteLines = doc.splitTextToSize(note, pageWidth - 16);
+    doc.text(noteLines, 8, 30);
+    const summaryWidths = [9, 8, 12, 17, 14, 17, 16, 16, 16, 14, 17];
+    const dayColumnStyles = Object.fromEntries(
+      Array.from({ length: daysInMonth }, (_, index) => [index + 2, { cellWidth: 5, halign: 'center' }]),
+    );
+    const summaryColumnStyles = Object.fromEntries(
+      summaryWidths.map((cellWidth, index) => [index + daysInMonth + 2, { cellWidth, halign: 'right' }]),
     );
     autoTable(doc, {
-      startY: 34,
-      head: [[
-        'Employee ID',
-        'Name',
-        'Present days',
-        'Absent days',
-        'Half days',
-        'Per-day salary',
-        'OT per hour',
-        'Total OT hours',
-        'Formula total salary',
-        'Payroll net',
-        'Status',
-      ]],
+      startY: 30 + noteLines.length * 3.2,
+      head: [headers],
       body,
-      styles: { fontSize: 7, cellPadding: 1.5 },
+      margin: { left: 8, right: 8 },
+      styles: { fontSize: 5.5, cellPadding: 0.6, overflow: 'linebreak', valign: 'middle' },
+      headStyles: { fontSize: 5, cellPadding: 0.6 },
       columnStyles: {
-        0: { cellWidth: 24 },
-        1: { cellWidth: 31 },
-        2: { cellWidth: 17 },
-        3: { cellWidth: 16 },
-        4: { cellWidth: 14 },
-        5: { cellWidth: 25 },
-        6: { cellWidth: 23 },
-        7: { cellWidth: 19 },
-        8: { cellWidth: 27 },
-        9: { cellWidth: 25 },
-        10: { cellWidth: 22 },
+        0: { cellWidth: 18 },
+        1: { cellWidth: 28 },
+        ...dayColumnStyles,
+        ...summaryColumnStyles,
       },
     });
   } else {
@@ -155,7 +166,7 @@ export async function GET(req: Request) {
   return new NextResponse(bytes, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${kind}-${month}${requestedSite && kind === 'attendance' ? `-${requestedSite.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.pdf"`,
+      'Content-Disposition': `attachment; filename="${kind}-${month}${requestedSite ? `-${requestedSite.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}.pdf"`,
       'Cache-Control': 'no-store',
     },
   });

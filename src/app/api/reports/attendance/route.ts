@@ -68,7 +68,7 @@ export async function GET(req: Request) {
   sheet.getRow(1).font = { bold: true, size: 16, color: { argb: 'FF17345C' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, 9);
-  sheet.getCell('A2').value = `Monthly attendance report - ${month}`;
+  sheet.getCell('A2').value = `Monthly attendance report${siteName ? ` - ${siteName}` : ''} - ${month}`;
   sheet.getRow(2).font = { italic: true, color: { argb: 'FF52657A' } };
   const headerRow = sheet.addRow(['Employee ID', 'Employee name', 'Site', 'Date', 'Arrival', 'Departure', 'Status', 'OT hours', 'Remarks']);
   headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
