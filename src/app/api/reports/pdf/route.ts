@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
+import { unstable_cache } from 'next/cache';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, Employee } from '@/lib/models';
-import { isCompanyId, selectedCompanyId } from '@/lib/companies';
+import { isCompanyId, selectedCompanyId, type CompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
@@ -13,9 +14,66 @@ import { attendanceStatusCode } from '@/lib/attendance-status';
 
 const payrollStatusCode = attendanceStatusCode;
 
+const getCachedCompanyDisplayName = unstable_cache(
+  async (companyId: CompanyId) => companyDisplayName(companyId),
+  ['report-company-name-v1'],
+  { revalidate: 300, tags: ['reports'] },
+);
+
+const getCachedSiteBelongsToCompany = unstable_cache(
+  async (companyId: CompanyId, siteName: string) => siteBelongsToCompany(companyId, siteName),
+  ['report-site-v1'],
+  { revalidate: 300, tags: ['reports'] },
+);
+
+const getCachedEmployeeReportData = unstable_cache(
+  async (employeeId: string, month: string) => {
+    const [year, selectedMonth] = month.split('-').map(Number);
+    const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
+    const end = new Date(Date.UTC(year, selectedMonth, 1));
+    const [employee, attendanceRows] = await Promise.all([
+      Employee.findById(employeeId).select('_id employeeId name companyId').lean(),
+      Attendance.find({ employee: employeeId, date: { $gte: start, $lt: end } })
+        .select('employee date status')
+        .lean(),
+    ]);
+    return { employee, attendanceRows };
+  },
+  ['employee-report-data-v1'],
+  { revalidate: 300, tags: ['reports'] },
+);
+
+const getCachedAdminAttendanceData = unstable_cache(
+  async (companyId: CompanyId, month: string) => {
+    const [year, selectedMonth] = month.split('-').map(Number);
+    const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
+    const end = new Date(Date.UTC(year, selectedMonth, 1));
+    const employees = await Employee.find({ companyId })
+      .select('_id employeeId name siteName')
+      .lean() as any[];
+    const attendanceRows = await Attendance.find({
+      employee: { $in: employees.map(employee => employee._id) },
+      date: { $gte: start, $lt: end },
+    })
+      .select('employee date status siteName')
+      .lean() as any[];
+    return { employees, attendanceRows };
+  },
+  ['admin-attendance-report-data-v1'],
+  { revalidate: 300, tags: ['reports'] },
+);
+
+const getCachedPayrollRegister = unstable_cache(
+  async (companyId: CompanyId, month: string, siteName: string | null) =>
+    getMonthlyPayrollRegister(companyId, month, siteName),
+  ['payroll-report-data-v1'],
+  { revalidate: 300, tags: ['reports'] },
+);
+
 export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session.user.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const url = new URL(req.url);
   const month = url.searchParams.get('month');
   const kind = url.searchParams.get('kind') || 'attendance';
@@ -37,25 +95,22 @@ export async function GET(req: Request) {
   let attendanceRows: any[] = [];
 
   if (kind === 'attendance' && session.user.role === 'employee') {
-    [reportEmployee, attendanceRows] = await Promise.all([
-      Employee.findById(session.user.id).select('_id employeeId name companyId').lean(),
-      Attendance.find({ employee: session.user.id, date: { $gte: start, $lt: end } })
-        .select('employee date status')
-        .lean(),
-    ]);
+    const cached = await getCachedEmployeeReportData(session.user.id, month);
+    reportEmployee = cached.employee;
+    attendanceRows = cached.attendanceRows;
     if (!reportEmployee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   const displayCompanyId = isCompanyId(reportEmployee?.companyId) ? reportEmployee.companyId : companyId;
   const employeeListPromise = kind === 'attendance' && session.user.role === 'admin'
-    ? Employee.find({ companyId }).select('_id employeeId name siteName').lean() as Promise<any[]>
+    ? getCachedAdminAttendanceData(companyId, month).then(data => data.employees)
     : Promise.resolve([]);
   const payrollRegisterPromise = kind === 'payroll'
-    ? getMonthlyPayrollRegister(companyId, month, requestedSite)
+    ? getCachedPayrollRegister(companyId, month, requestedSite)
     : null;
   const [selectedCompany, validSite, companyEmployees] = await Promise.all([
-    companyDisplayName(displayCompanyId),
-    requestedSite ? siteBelongsToCompany(companyId, requestedSite) : Promise.resolve(true),
+    getCachedCompanyDisplayName(displayCompanyId),
+    requestedSite ? getCachedSiteBelongsToCompany(companyId, requestedSite) : Promise.resolve(true),
     employeeListPromise,
   ]);
   if (!validSite) {
@@ -169,9 +224,15 @@ export async function GET(req: Request) {
       }
     }
     if (!employee) {
-      attendanceRows = await Attendance.find(filter)
-        .select('employee date status')
-        .lean() as any[];
+      const cached = await getCachedAdminAttendanceData(companyId, month);
+      const selectedEmployeeIds = new Set(employees.map(record => String(record._id)));
+      attendanceRows = cached.attendanceRows.filter(row => {
+        if (!selectedEmployeeIds.has(String(row.employee))) return false;
+        if (!requestedSite) return true;
+        if (row.siteName === requestedSite) return true;
+        const employeeRecord = companyEmployees.find(record => String(record._id) === String(row.employee));
+        return !row.siteName && employeeRecord?.siteName === requestedSite;
+      });
     }
     if (requestedSite && session.user.role === 'admin') {
       const employeesWithSiteRecords = new Set(attendanceRows.map(row => String(row.employee)));

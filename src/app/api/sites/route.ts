@@ -5,6 +5,7 @@ import { connectDB } from '@/lib/db';
 import { AuditLog, Site } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { companySites, defaultSites, normalizeSiteName } from '@/lib/sites';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -51,5 +52,6 @@ export async function POST(req: Request) {
       changes: { name: savedName },
     });
   }
+  invalidateReportCache();
   return NextResponse.json({ siteName: savedName, sites: await companySites(companyId) }, { status: created ? 201 : 200 });
 }

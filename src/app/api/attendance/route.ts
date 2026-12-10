@@ -6,6 +6,7 @@ import { Attendance, Employee, AuditLog } from '@/lib/models';
 import { resolveManualOvertimeHours } from '@/lib/attendance-calc';
 import { selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const item = z.object({ employeeId:z.string().min(1),date:z.coerce.date(),status:z.enum(['Present','Absent','Half Day','Leave','Weekly Off','Holiday','Not Marked']),otHours:z.number().min(0).max(24).optional(),otReason:z.string().trim().max(300).optional(),arrivalTime:z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal('')),departureTime:z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal('')),remarks:z.string().max(500).optional() });
 function day(d:Date){return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));}
@@ -76,5 +77,7 @@ export async function POST(req:Request){
     ops.push({updateOne:{filter:{employee:emp._id,date},update:{$set:{siteName:emp.siteName,status:row.status,otHours,arrivalTime:row.arrivalTime||null,departureTime:row.departureTime||null,employeeConfirmedAt:null,remarks:row.remarks,changedBy:session.user.email||session.user.id,changeReason:row.otReason,history},$setOnInsert:{employee:emp._id,date}},upsert:true}});auditItems.push({employeeId:row.employeeId,date,siteName:emp.siteName,status:row.status,previousStatus:previous?.status,otHours,arrivalTime:row.arrivalTime,departureTime:row.departureTime,reason:row.otReason});
   }
   try{await Attendance.bulkWrite(ops,{ordered:true});}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Unable to save attendance'},{status:400});}
-  await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});return NextResponse.json({saved:ops.length,confirmed:true});
+  await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});
+  invalidateReportCache();
+  return NextResponse.json({saved:ops.length,confirmed:true});
 }

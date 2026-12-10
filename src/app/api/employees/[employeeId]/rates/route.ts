@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { AuditLog, Employee } from '@/lib/models';
 import { selectedCompanyId } from '@/lib/companies';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const rateForm = z.object({
   dailySalaryPaise: z.number().int().nonnegative(),
@@ -58,6 +59,7 @@ export async function POST(request: Request, context: Context) {
   employee.otRatePaise = Math.round(latest.dailySalaryPaise / 8);
   await employee.save();
   await AuditLog.create({ actor, action: 'employee.salary-rate.create', entity: 'Employee', entityId: String(employee._id), companyId, changes: parsed.data });
+  invalidateReportCache();
   return NextResponse.json({ rates: publicRates(employee.rates as any[]) }, { status: 201 });
 }
 
@@ -83,6 +85,7 @@ export async function PATCH(request: Request, context: Context) {
   employee.otRatePaise = Math.round(latest.dailySalaryPaise / 8);
   await employee.save();
   await AuditLog.create({ actor, action: 'employee.salary-rate.update', entity: 'Employee', entityId: String(employee._id), companyId, changes: { previous, updated: parsed.data } });
+  invalidateReportCache();
   return NextResponse.json({ rates: publicRates(employee.rates as any[]) });
 }
 
@@ -102,5 +105,6 @@ export async function DELETE(request: Request, context: Context) {
   employee.otRatePaise = Math.round(latest.dailySalaryPaise / 8);
   await employee.save();
   await AuditLog.create({ actor, action: 'employee.salary-rate.delete', entity: 'Employee', entityId: String(employee._id), companyId, changes: { removed } });
+  invalidateReportCache();
   return NextResponse.json({ rates: publicRates(employee.rates as any[]) });
 }

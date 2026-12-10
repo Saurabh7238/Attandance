@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {auth} from '@/lib/auth';
 import {connectDB} from '@/lib/db';
 import {BackupMetadata,AuditLog} from '@/lib/models';
+import {invalidateReportCache} from '@/lib/report-cache';
 
 const names=['employees','attendances','payrolls','salarytransactions','correctionrequests','settings','sites','auditlogs','counters'];
 const requiredNames=names.filter(name=>name!=='sites');
@@ -26,6 +27,11 @@ export async function POST(req:Request){
     const decoded=JSON.parse(decrypt(parsed.data.backup,parsed.data.passphrase));const data=revive(decoded);if(data?.version!==1||!data.collections||requiredNames.some(n=>!Array.isArray(data.collections[n]))||(data.collections.sites!==undefined&&!Array.isArray(data.collections.sites)))return NextResponse.json({error:'Backup file is incomplete or unsupported'},{status:400});data.collections.sites=data.collections.sites||[];
     const mongoose=await import('mongoose');const sessionDb=await mongoose.default.startSession();const database=mongoose.default.connection.db!;const currentCounter=await database.collection('counters').findOne({key:'employee'});const currentEmployee=await database.collection('employees').find().sort({sequence:-1}).limit(1).next();const restoredMax=(data.collections.employees as any[]).reduce((n,e)=>Math.max(n,e.sequence||0),0);const restoredCounter=(data.collections.counters as any[]).find(x=>x.key==='employee')?.value||0;const highWater=Math.max(1000,currentCounter?.value||0,currentEmployee?.sequence||0,restoredMax,restoredCounter);
     try{await sessionDb.withTransaction(async()=>{for(const name of names){const col=database.collection(name);await col.deleteMany({}, {session:sessionDb});const docs=data.collections[name];if(docs.length)await col.insertMany(docs,{session:sessionDb,ordered:true})}await database.collection('counters').updateOne({key:'employee'},{$max:{value:highWater}},{upsert:true,session:sessionDb})});restoreCommitted=true}finally{await sessionDb.endSession()}
-    await AuditLog.create({actor:session.user.email||session.user.id,action:'backup.restore',entity:'Backup',changes:{collections:names,sourceDate:data.createdAt}});return NextResponse.json({restored:true,collections:names})
-  }catch{return restoreCommitted?NextResponse.json({restored:true,warning:'Data was restored but the audit event could not be recorded.'},{status:500}):NextResponse.json({error:'Backup could not be decrypted or restored. No backup records were changed.'},{status:400})}
+    await AuditLog.create({actor:session.user.email||session.user.id,action:'backup.restore',entity:'Backup',changes:{collections:names,sourceDate:data.createdAt}});
+    invalidateReportCache();
+    return NextResponse.json({restored:true,collections:names})
+  }catch{
+    if(restoreCommitted)invalidateReportCache();
+    return restoreCommitted?NextResponse.json({restored:true,warning:'Data was restored but the audit event could not be recorded.'},{status:500}):NextResponse.json({error:'Backup could not be decrypted or restored. No backup records were changed.'},{status:400})
+  }
 }

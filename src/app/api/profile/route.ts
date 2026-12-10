@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee, AuditLog, Setting } from '@/lib/models';
 import { companies, companySettingKey, isCompanyId } from '@/lib/companies';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const profileDetails = z.object({
   name: z.string().trim().min(1).max(120),
@@ -107,6 +108,7 @@ export async function PATCH(req: Request) {
       companyId: employee.companyId,
       changes: { fields: Object.keys(parsed.data) },
     });
+    invalidateReportCache();
     return NextResponse.json({ updated: true, profile: parsed.data });
   }
 
@@ -130,5 +132,6 @@ export async function PATCH(req: Request) {
     entityId: String(employee._id),
     companyId: employee.companyId,
   });
+  invalidateReportCache();
   return NextResponse.json({ changed: true });
 }

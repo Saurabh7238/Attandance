@@ -8,6 +8,7 @@ import { connectDB } from '@/lib/db';
 import { Employee, Attendance, Payroll, SalaryTransaction, AuditLog, Counter, CorrectionRequest } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), companyId: z.string().refine(isCompanyId, 'Choose a company'), siteName: z.string().trim().min(1).max(100), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative() });
 export async function GET(req:Request) {
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
   const otRatePaise = Math.round(dailySalaryPaise / 8);
   const employee = await Employee.create({ ...parsed.data, otRatePaise, email: parsed.data.email || undefined, sequence, employeeId: `EMP-${sequence}`, passwordHash: await bcrypt.hash(password, 12), rates: [{ dailySalaryPaise, otRatePaise, effectiveFrom: joiningDate }] });
   await AuditLog.create({ actor: session.user.email || session.user.id, action: 'employee.create', entity: 'Employee', entityId: String(employee._id), companyId: employee.companyId });
+  invalidateReportCache();
   return NextResponse.json({ employee: { employeeId: employee.employeeId, name, mobile, joiningDate, status: employee.status, companyId: employee.companyId }, credentials: { employeeId: employee.employeeId, password } }, { status: 201 });
 }
 
@@ -87,7 +89,9 @@ export async function PATCH(req:Request){
   optionalSensitiveFields.forEach(field=>{if(other[field]==='')employee[field]=undefined;});
   await employee.save();if(previous.companyId!==employee.companyId&&employee.companyId)await CorrectionRequest.updateMany({employee:employee._id},{$set:{companyId:employee.companyId}});
   const updated=Object.fromEntries(Object.entries(changes).filter(([field])=>!optionalSensitiveFields.includes(field as typeof optionalSensitiveFields[number])));
-  await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated}});return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
+  await AuditLog.create({actor:session.user.email||session.user.id,action:'employee.update',entity:'Employee',entityId:String(employee._id),companyId:employee.companyId,changes:{previous,updated}});
+  invalidateReportCache();
+  return NextResponse.json({employee:await Employee.findById(employee._id).select('-passwordHash').lean()});
 }
 export async function DELETE(req: Request) {
   const session = await auth();
@@ -169,5 +173,6 @@ export async function DELETE(req: Request) {
   }
 
   if (!employeeFound) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
+  invalidateReportCache();
   return NextResponse.json({ deleted: true, deletedCounts });
 }

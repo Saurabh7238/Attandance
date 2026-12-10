@@ -9,6 +9,7 @@ import { connectDB } from '@/lib/db';
 import { AuditLog, Counter, Employee } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const employeeRow = z.object({
   name: z.string().trim().min(1).max(120),
@@ -181,6 +182,7 @@ export async function POST(req: Request) {
       companyId,
       changes: { siteName, imported: credentials.length, skipped: parsedRows.length - credentials.length },
     });
+    invalidateReportCache();
   }
   return NextResponse.json({
     imported: credentials.length,

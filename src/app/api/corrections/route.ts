@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, AuditLog, CorrectionRequest, Employee } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const requestSchema = z.object({
   date: z.coerce.date(),
@@ -71,6 +72,7 @@ export async function POST(req: Request) {
     entityId: String(item._id),
     companyId: employee.companyId,
   });
+  invalidateReportCache();
   return NextResponse.json({ created: true }, { status: 201 });
 }
 
@@ -141,5 +143,6 @@ export async function PATCH(req: Request) {
     companyId: correction.companyId || correction.employee.companyId,
     changes: { reviewNote: parsed.data.reviewNote },
   });
+  invalidateReportCache();
   return NextResponse.json({ reviewed: true });
 }

@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee, Payroll, SalaryTransaction, AuditLog } from '@/lib/models';
 import { selectedCompanyId } from '@/lib/companies';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const input = z.object({
   employeeId: z.string().min(1), month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -50,5 +51,6 @@ export async function POST(req: Request) {
     await payroll.save();
   }
   await AuditLog.create({ actor: session.user.email || session.user.id, action: 'salary-transaction.create', entity: 'SalaryTransaction', entityId: String(transaction._id), companyId, changes: { ...parsed.data, employeeId: employee.employeeId } });
+  invalidateReportCache();
   return NextResponse.json({ created: true, id: String(transaction._id) }, { status: 201 });
 }

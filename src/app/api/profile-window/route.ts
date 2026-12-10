@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { AuditLog, Setting } from '@/lib/models';
 import { companySettingKey, selectedCompanyId } from '@/lib/companies';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const keyFor = (companyId: ReturnType<typeof selectedCompanyId>) =>
   companySettingKey('profileCorrectionWindow', companyId);
@@ -37,5 +38,6 @@ export async function PATCH(req: Request) {
     companyId,
     changes: { open: parsed.data.open },
   });
+  invalidateReportCache();
   return NextResponse.json({ open: parsed.data.open });
 }

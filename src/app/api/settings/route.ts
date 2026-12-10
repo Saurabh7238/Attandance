@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Setting, AuditLog } from '@/lib/models';
 import { companyName, companySettingKey, selectedCompanyId } from '@/lib/companies';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 const schema = z.object({
   companyName: z.string().trim().min(1).max(120),
@@ -72,5 +73,6 @@ export async function PATCH(req: Request) {
     { upsert: true },
   );
   await AuditLog.create({ actor: session.user.email || session.user.id, action: 'settings.update', entity: 'Setting', companyId, changes: parsed.data });
+  invalidateReportCache();
   return NextResponse.json({ saved: true, settings: parsed.data });
 }

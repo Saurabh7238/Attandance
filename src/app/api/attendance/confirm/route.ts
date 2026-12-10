@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Attendance, AuditLog, Employee } from '@/lib/models';
+import { invalidateReportCache } from '@/lib/report-cache';
 
 function utcDay(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -40,5 +41,6 @@ export async function POST(req: Request) {
     companyId: employee.companyId,
     changes: { date, status: attendance.status },
   });
+  invalidateReportCache();
   return NextResponse.json({ confirmed: true, confirmedAt: attendance.employeeConfirmedAt });
 }
