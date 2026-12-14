@@ -147,7 +147,7 @@ export async function GET(req: Request) {
       'Advance date',
       'Total salary',
       'Paid',
-      'Net amount',
+      'Net balance',
     ];
     body = rows.map(row => [
       row.employeeId,
@@ -170,7 +170,7 @@ export async function GET(req: Request) {
       (row.netPaise / 100).toFixed(2),
     ]);
     const pageWidth = doc.internal.pageSize.getWidth();
-    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions. Net amount is total salary minus all advances.";
+    const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions. Net balance is total salary minus all advances and payments already made.";
     doc.setFontSize(6);
     const noteLines = doc.splitTextToSize(note, pageWidth - 16);
     doc.text(noteLines, 8, 30);

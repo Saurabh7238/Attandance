@@ -41,7 +41,7 @@ export async function GET(req: Request) {
     'Advance date',
     'Total salary',
     'Paid',
-    'Net amount',
+    'Net balance',
   ];
   const summaryWidths = [12, 14, 12, 13, 22, 19, 16, 22, 18, 22, 20, 18, 20];
   sheet.columns = [

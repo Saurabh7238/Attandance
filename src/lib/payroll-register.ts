@@ -77,12 +77,13 @@ export function buildPayrollRegister(
     const advancesPaise = Number(snapshot.advancesPaise ?? calculation.advancesPaise);
     const deductionsPaise = Number(snapshot.deductionsPaise ?? calculation.deductionsPaise);
     const totalSalaryPaise = attendancePayPaise + otAmountPaise + bonusPaise - deductionsPaise;
-    const netPaise = isFinalized
-      ? Number(saved.totalPaise ?? snapshot.totalPaise ?? calculation.totalPaise)
-      : Math.max(0, totalSalaryPaise - advancesPaise);
     const paidPaise = employeeTransactions
       .filter(transaction => transaction.kind === 'Payment')
       .reduce((sum, transaction) => sum + Number(transaction.amountPaise || 0), 0);
+    const payablePaise = isFinalized
+      ? Number(saved.totalPaise ?? snapshot.totalPaise ?? calculation.totalPaise)
+      : Math.max(0, totalSalaryPaise - advancesPaise);
+    const netPaise = Math.max(0, payablePaise - paidPaise);
     const advanceDates = employeeTransactions
       .filter(transaction => transaction.kind === 'Advance')
       .map(transaction => transaction.date || transaction.createdAt)
@@ -126,7 +127,7 @@ export function buildPayrollRegister(
       totalSalaryPaise,
       netPaise,
       paidPaise,
-      status: paidPaise >= netPaise && paidPaise > 0
+      status: paidPaise >= payablePaise && paidPaise > 0
         ? 'Paid'
         : paidPaise > 0
           ? 'Partially Paid'
