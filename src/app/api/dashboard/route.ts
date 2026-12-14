@@ -57,7 +57,7 @@ export async function GET(req: Request) {
   const reportMonthEnd = reportMonthStart
     ? new Date(Date.UTC(reportMonthStart.getUTCFullYear(), reportMonthStart.getUTCMonth() + 1, 1))
     : null;
-  const [trendRows, payrollRows, todayRows, monthRows, pending, reportPaymentRows] = await Promise.all([
+  const [trendRows, payrollRows, todayRows, monthRows, pending, reportPaymentRows, dashboardPaymentRows] = await Promise.all([
     trendMonth
       ? Attendance.find({ employee: { $in: activeIds }, date: { $gte: reportMonthStart!, $lt: reportMonthEnd! } })
         .select('date status otHours')
@@ -89,18 +89,25 @@ export async function GET(req: Request) {
         date: { $gte: reportMonthStart!, $lt: reportMonthEnd! },
       }).select('employee amountPaise date').lean()
       : Promise.resolve([]),
+    trendMonth
+      ? Promise.resolve([])
+      : SalaryTransaction.find({ employee: { $in: companyIds }, month: { $in: keys }, kind: 'Payment' }).select('month amountPaise').lean(),
   ]);
 
   const mapped = new Map(trendRows.map((row: any) => [row._id, row]));
-  const payrollMap = new Map<string, { paid: number; pending: number }>();
-  for (const key of keys) payrollMap.set(key, { paid: 0, pending: 0 });
+  const payrollMap = new Map<string, { total: number; paid: number }>();
+  const paymentsByMonth = new Map<string, number>();
+  for (const key of keys) payrollMap.set(key, { total: 0, paid: 0 });
+  for (const payment of dashboardPaymentRows as any[]) {
+    paymentsByMonth.set(payment.month, (paymentsByMonth.get(payment.month) || 0) + (Number(payment.amountPaise) || 0));
+  }
   for (const payroll of payrollRows as any[]) {
     const monthTotals = payrollMap.get(payroll.month);
-    if (!monthTotals) continue;
-    if (payroll.status === 'Paid') monthTotals.paid += payroll.totalPaise || 0;
-    else monthTotals.pending += payroll.totalPaise || 0;
+    if (monthTotals) monthTotals.total += Number(payroll.totalPaise) || 0;
   }
-
+  for (const [monthKey, monthTotals] of payrollMap) {
+    monthTotals.paid = Math.min(monthTotals.total, paymentsByMonth.get(monthKey) || 0);
+  }
   const currentMonthTrend = {
     present: monthRows.filter((row: any) => row.status === 'Present').length,
     absent: monthRows.filter((row: any) => row.status === 'Absent').length,
@@ -117,7 +124,8 @@ export async function GET(req: Request) {
     : keys.map(monthKey => ({
       month: monthKey,
       ...(monthKey === month ? currentMonthTrend : mapped.get(monthKey) || { present: 0, absent: 0, half: 0, otHours: 0 }),
-      ...(payrollMap.get(monthKey) || { paid: 0, pending: 0 }),
+      paid: payrollMap.get(monthKey)?.paid || 0,
+      pending: Math.max(0, (payrollMap.get(monthKey)?.total || 0) - (payrollMap.get(monthKey)?.paid || 0)),
     }));
   const counts = {
     present: todayRows.filter((row: any) => row.status === 'Present').length,
