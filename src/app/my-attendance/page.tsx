@@ -156,7 +156,7 @@ export default function MyAttendance() {
         </nav>
       </aside>
       <section className="main">
-        <header className="topbar"><span className="eyebrow">MY WORKSPACE</span><LogoutButton /></header>
+        <header className="topbar employee-home-topbar"><span className="eyebrow">MY WORKSPACE</span><LogoutButton /></header>
         <div className="content">
           <div id="overview" className="eyebrow">{profile?.employeeId || 'EMPLOYEE'}</div>
           <h1 className="title">Welcome, {profile?.name || 'there'}</h1>

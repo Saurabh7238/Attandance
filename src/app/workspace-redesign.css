@@ -689,11 +689,12 @@ a:focus-visible {
   z-index: 40;
   top: 18px;
   right: 18px;
-  display: inline-flex;
-  min-height: 44px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
   align-items: center;
-  gap: 8px;
-  padding: 10px 15px;
+  padding: 0;
   border: 0;
   border-radius: 13px;
   background: linear-gradient(105deg, #7047eb, #447ce5);
@@ -701,6 +702,10 @@ a:focus-visible {
   font-weight: 750;
   box-shadow: 0 8px 22px #39216d35;
   cursor: pointer;
+}
+
+.employee-home-topbar > .button {
+  margin-right: 54px;
 }
 
 .pwa-install-content {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Download, Minus, X } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
@@ -17,6 +18,7 @@ function isAppleMobileDevice() {
 }
 
 export function PwaStatus() {
+  const pathname = usePathname();
   const [offline, setOffline] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
@@ -24,6 +26,10 @@ export function PwaStatus() {
   const [isAppleMobile, setIsAppleMobile] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [installMinimized, setInstallMinimized] = useState(false);
+
+  useEffect(() => {
+    if (pathname.startsWith('/my-')) setInstallMinimized(true);
+  }, [pathname]);
 
   useEffect(() => {
     const network = () => setOffline(!navigator.onLine);
@@ -108,7 +114,7 @@ export function PwaStatus() {
       {!installed && (
         installMinimized ? (
           <button type="button" className="pwa-install-reopen" onClick={() => setInstallMinimized(false)} aria-label="Show install message">
-            <Download size={17} aria-hidden="true" /> Install Register
+            <Download size={19} aria-hidden="true" />
           </button>
         ) : <aside className="pwa-install-card" aria-label="Install Register">
           <div className="pwa-install-content">
