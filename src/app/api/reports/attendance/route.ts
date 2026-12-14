@@ -99,7 +99,7 @@ export async function GET(req: Request) {
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
       ...row.days.map((day: { status: string; otHours: number }) => session.user.role === 'employee'
-        ? `${getAttendanceStatusCode(day.status)}\nOT ${day.otHours.toFixed(2)}`
+        ? `${getAttendanceStatusCode(day.status)}\n${day.otHours.toFixed(2)}`
         : getAttendanceStatusCode(day.status)),
     ]);
     dataRow.height = 22;

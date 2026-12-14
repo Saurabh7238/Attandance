@@ -320,7 +320,7 @@ export async function GET(req: Request) {
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
       ...row.days.map(day => session.user.role === 'employee'
-        ? `${payrollStatusCode[day.status] || '-'}\nOT ${day.otHours.toFixed(2)}`
+        ? `${payrollStatusCode[day.status] || '-'}\n${day.otHours.toFixed(2)}`
         : payrollStatusCode[day.status] || '-'),
     ]);
     autoTable(doc, {
