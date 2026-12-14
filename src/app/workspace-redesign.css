@@ -684,6 +684,25 @@ a:focus-visible {
   box-shadow: 0 14px 42px #39216d24;
 }
 
+.pwa-install-reopen {
+  position: fixed;
+  z-index: 40;
+  top: 18px;
+  right: 18px;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(105deg, #7047eb, #447ce5);
+  color: #fff;
+  font-weight: 750;
+  box-shadow: 0 8px 22px #39216d35;
+  cursor: pointer;
+}
+
 .pwa-install-content {
   display: flex;
   align-items: flex-start;
@@ -1078,6 +1097,11 @@ a:focus-visible {
     right: 12px;
     top: max(12px, env(safe-area-inset-top));
     width: calc(100vw - 24px);
+  }
+
+  .pwa-install-reopen {
+    top: max(12px, env(safe-area-inset-top));
+    right: 12px;
   }
 }
 

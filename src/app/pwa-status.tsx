@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, X } from 'lucide-react';
+import { Download, Minus, X } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
 type InstallPromptEvent = Event & {
@@ -23,6 +23,7 @@ export function PwaStatus() {
   const [installed, setInstalled] = useState(false);
   const [isAppleMobile, setIsAppleMobile] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [installMinimized, setInstallMinimized] = useState(false);
 
   useEffect(() => {
     const network = () => setOffline(!navigator.onLine);
@@ -105,7 +106,11 @@ export function PwaStatus() {
         </button>
       )}
       {!installed && (
-        <aside className="pwa-install-card" aria-label="Install Register">
+        installMinimized ? (
+          <button type="button" className="pwa-install-reopen" onClick={() => setInstallMinimized(false)} aria-label="Show install message">
+            <Download size={17} aria-hidden="true" /> Install Register
+          </button>
+        ) : <aside className="pwa-install-card" aria-label="Install Register">
           <div className="pwa-install-content">
             <span className="pwa-install-icon"><Download size={19} aria-hidden="true" /></span>
             <div className="pwa-install-copy">
@@ -120,6 +125,7 @@ export function PwaStatus() {
             </div>
           </div>
           <div className="pwa-install-actions">
+            <button type="button" className="pwa-install-dismiss" onClick={() => setInstallMinimized(true)} aria-label="Minimize install message"><Minus size={19} aria-hidden="true" /></button>
             {installPrompt && <button type="button" className="pwa-install-button" onClick={installApp}>Install</button>}
             {!installPrompt && <button type="button" className="pwa-install-dismiss" aria-label={helpOpen ? 'Hide install help' : 'Show install help'} onClick={() => setHelpOpen(value => !value)}>{helpOpen ? <X size={19} aria-hidden="true" /> : 'Help'}</button>}
           </div>
