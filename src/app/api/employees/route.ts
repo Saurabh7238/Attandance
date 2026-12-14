@@ -37,13 +37,6 @@ export async function GET(req:Request) {
 }
 export async function POST(req: Request) {
   const session = await auth(); if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (new URL(req.url).searchParams.get('resetAllPasswords') === '1') {
-    await connectDB();
-    const passwordHash = await bcrypt.hash(TEMPORARY_EMPLOYEE_PASSWORD, 12);
-    const result = await Employee.updateMany({ status: 'Active', deletedAt: null }, { $set: { passwordHash } });
-    await AuditLog.create({ actor: session.user.email || session.user.id, action: 'employee.password-reset-all', entity: 'Employee', changes: { activeAccountsUpdated: result.modifiedCount } });
-    return NextResponse.json({ updated: result.modifiedCount });
-  }
   const parsed = form.safeParse(await req.json()); if (!parsed.success) return NextResponse.json({ error: 'Invalid employee details', details: parsed.error.flatten() }, { status: 400 });
   await connectDB();
   if (!isCompanyId(parsed.data.companyId) || !await siteBelongsToCompany(parsed.data.companyId, parsed.data.siteName)) return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
@@ -78,7 +71,7 @@ const updateForm = z.object({
   leavingDate:z.coerce.date().optional().nullable(),
   dailySalaryPaise:z.number().int().nonnegative().optional(),
   effectiveFrom:z.coerce.date().optional(),
-  status:z.enum(['Active','Inactive']).optional(),
+  status:z.enum(['Active','Inactive','Deleted']).optional(),
 });
 export async function PATCH(req:Request){
   const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});
@@ -90,7 +83,9 @@ export async function PATCH(req:Request){
   const previous={name:employee.name,mobile:employee.mobile,status:employee.status,companyId:employee.companyId,siteName:employee.siteName,dailySalaryPaise:employee.dailySalaryPaise,otRatePaise:employee.otRatePaise};
   const rateChanged=changes.dailySalaryPaise!==undefined&&changes.dailySalaryPaise!==employee.dailySalaryPaise;
   if(rateChanged){employee.rates=employee.rates||[];const rawEffective=changes.effectiveFrom||new Date();const effectiveFrom=new Date(Date.UTC(rawEffective.getUTCFullYear(),rawEffective.getUTCMonth(),rawEffective.getUTCDate()));if(employee.rates.some((r:any)=>new Date(r.effectiveFrom).getTime()===effectiveFrom.getTime()))return NextResponse.json({error:'A rate already exists for that effective date'},{status:409});const dailySalaryPaise=changes.dailySalaryPaise??employee.dailySalaryPaise;const otRatePaise=Math.round(dailySalaryPaise/8);employee.rates.push({dailySalaryPaise,otRatePaise,effectiveFrom});employee.dailySalaryPaise=dailySalaryPaise;employee.otRatePaise=otRatePaise;}
-  const {dailySalaryPaise,effectiveFrom,...other}=changes;Object.assign(employee,other);
+  const {dailySalaryPaise,effectiveFrom,status,...other}=changes;Object.assign(employee,other);
+  if (status === 'Deleted') { employee.status = 'Inactive'; employee.deletedAt = new Date(); }
+  else if (status) employee.status = status;
   if(other.email==='')employee.email=undefined as any;
   const optionalSensitiveFields=['aadhaar','bankAccountNumber','bankAccountHolderName','bankName','bankBranch','ifscCode'] as const;
   optionalSensitiveFields.forEach(field=>{if(other[field]==='')employee[field]=undefined;});
