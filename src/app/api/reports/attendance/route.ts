@@ -77,7 +77,7 @@ export async function GET(req: Request) {
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF0FF' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
-  sheet.getCell('A2').value = `Attendance Report${siteName ? ` - ${siteName}` : ''} - ${month}`;
+  sheet.getCell('A2').value = `Attendance Report${siteName ? ` - ${siteName}` : ''} - ${month}${session.user.role === 'employee' ? ' (daily cells: status / OT hours)' : ''}`;
   sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(2).font = { bold: true, size: 12, color: { argb: 'FF52657A' } };
   sheet.getRow(2).height = 22;
@@ -98,10 +98,12 @@ export async function GET(req: Request) {
       row.employeeId,
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
-      ...row.days.map((status: string) => getAttendanceStatusCode(status)),
+      ...row.days.map((day: { status: string; otHours: number }) => session.user.role === 'employee'
+        ? `${getAttendanceStatusCode(day.status)}\nOT ${day.otHours.toFixed(2)}`
+        : getAttendanceStatusCode(day.status)),
     ]);
     dataRow.height = 22;
-    dataRow.alignment = { horizontal: 'center', vertical: 'middle' };
+    dataRow.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     dataRow.eachCell((cell, columnNumber) => {
       if (columnNumber <= 4) cell.alignment = { horizontal: 'left', vertical: 'middle' };
       cell.border = {
@@ -125,13 +127,13 @@ export async function GET(req: Request) {
         WO: 'E5E7EB',
         '-': 'F3F4F6',
       };
-      const status = String(cell.value);
+      const status = String(cell.value).split('\n')[0];
       cell.fill = {
         type: 'pattern',
         pattern: 'solid',
         fgColor: { argb: `FF${statusColors[status] || 'FFFFFF'}` },
       };
-      cell.font = { bold: true, color: { argb: status === 'A' ? 'FF991B1B' : 'FF344054' } };
+      cell.font = { bold: true, color: { argb: status.startsWith('A') ? 'FF991B1B' : 'FF344054' } };
     }
   }
   headerRow.eachCell(cell => {

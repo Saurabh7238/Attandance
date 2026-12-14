@@ -34,12 +34,12 @@ const getCachedEmployeeReportData = unstable_cache(
     const [employee, attendanceRows] = await Promise.all([
       Employee.findById(employeeId).select('_id employeeId name companyId').lean(),
       Attendance.find({ employee: employeeId, date: { $gte: start, $lt: end } })
-        .select('employee date status')
+        .select('employee date status otHours')
         .lean(),
     ]);
     return { employee, attendanceRows };
   },
-  ['employee-report-data-v1'],
+  ['employee-report-data-v2'],
   { revalidate: 300, tags: ['reports'] },
 );
 
@@ -55,11 +55,11 @@ const getCachedAdminAttendanceData = unstable_cache(
       employee: { $in: employees.map(employee => employee._id) },
       date: { $gte: start, $lt: end },
     })
-      .select('employee date status siteName')
+      .select('employee date status otHours siteName')
       .lean() as any[];
     return { employees, attendanceRows };
   },
-  ['admin-attendance-report-data-v1'],
+  ['admin-attendance-report-data-v2'],
   { revalidate: 300, tags: ['reports'] },
 );
 
@@ -310,14 +310,18 @@ export async function GET(req: Request) {
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 8.5, halign: 'center' }]),
     );
-    const note = 'Daily cells show attendance status: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.';
+    const note = session.user.role === 'employee'
+      ? 'Daily cells show attendance status on line 1 and OT hours on line 2: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.'
+      : 'Daily cells show attendance status: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.';
     doc.setFontSize(7);
     doc.text(note, 8, 30);
     body = rows.map(row => [
       row.employeeId,
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
-      ...row.days.map(status => payrollStatusCode[status] || '-'),
+      ...row.days.map(day => session.user.role === 'employee'
+        ? `${payrollStatusCode[day.status] || '-'}\nOT ${day.otHours.toFixed(2)}`
+        : payrollStatusCode[day.status] || '-'),
     ]);
     autoTable(doc, {
       startY: 34,
