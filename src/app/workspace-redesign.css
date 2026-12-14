@@ -675,7 +675,7 @@ a:focus-visible {
   position: fixed;
   z-index: 40;
   right: 18px;
-  bottom: 18px;
+  top: 18px;
   width: min(390px, calc(100vw - 28px));
   padding: 15px;
   border: 1px solid #e6dcff;
@@ -1076,7 +1076,7 @@ a:focus-visible {
 
   .pwa-install-card {
     right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    top: max(12px, env(safe-area-inset-top));
     width: calc(100vw - 24px);
   }
 }
