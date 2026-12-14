@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
-import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -10,6 +9,7 @@ import { AuditLog, Counter, Employee } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { invalidateReportCache } from '@/lib/report-cache';
+import { TEMPORARY_EMPLOYEE_PASSWORD } from '@/lib/employee-credentials';
 
 const employeeRow = z.object({
   name: z.string().trim().min(1).max(120),
@@ -158,7 +158,7 @@ export async function POST(req: Request) {
     }
     const counter = await Counter.findOneAndUpdate({ key: 'employee' }, { $inc: { value: 1 } }, { upsert: true, new: true });
     const employeeId = `EMP-${counter.value}`;
-    const password = String(randomInt(1_000_000_000, 10_000_000_000));
+    const password = TEMPORARY_EMPLOYEE_PASSWORD;
     const otRatePaise = Math.round(row.data.dailySalaryPaise / 8);
     await Employee.create({
       ...row.data,

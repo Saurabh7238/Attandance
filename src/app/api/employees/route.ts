@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
@@ -9,6 +8,7 @@ import { Employee, Attendance, Payroll, SalaryTransaction, AuditLog, Counter, Co
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { invalidateReportCache } from '@/lib/report-cache';
+import { TEMPORARY_EMPLOYEE_PASSWORD } from '@/lib/employee-credentials';
 
 const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), companyId: z.string().refine(isCompanyId, 'Choose a company'), siteName: z.string().trim().min(1).max(100), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative() });
 export async function GET(req:Request) {
@@ -37,6 +37,13 @@ export async function GET(req:Request) {
 }
 export async function POST(req: Request) {
   const session = await auth(); if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (new URL(req.url).searchParams.get('resetAllPasswords') === '1') {
+    await connectDB();
+    const passwordHash = await bcrypt.hash(TEMPORARY_EMPLOYEE_PASSWORD, 12);
+    const result = await Employee.updateMany({ status: 'Active', deletedAt: null }, { $set: { passwordHash } });
+    await AuditLog.create({ actor: session.user.email || session.user.id, action: 'employee.password-reset-all', entity: 'Employee', changes: { activeAccountsUpdated: result.modifiedCount } });
+    return NextResponse.json({ updated: result.modifiedCount });
+  }
   const parsed = form.safeParse(await req.json()); if (!parsed.success) return NextResponse.json({ error: 'Invalid employee details', details: parsed.error.flatten() }, { status: 400 });
   await connectDB();
   if (!isCompanyId(parsed.data.companyId) || !await siteBelongsToCompany(parsed.data.companyId, parsed.data.siteName)) return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
@@ -44,7 +51,7 @@ export async function POST(req: Request) {
   if (!(await Counter.exists({key:'employee'}))) { try { await Counter.create({key:'employee',value:Math.max(1000,last?.sequence??1000)}); } catch { /* another request initialized the counter */ } }
   const counter = await Counter.findOneAndUpdate({key:'employee'},{$inc:{value:1}},{upsert:true,new:true});
   const sequence = counter.value;
-  const password = String(randomInt(1_000_000_000, 10_000_000_000));
+  const password = TEMPORARY_EMPLOYEE_PASSWORD;
   const { name, mobile, joiningDate, dailySalaryPaise } = parsed.data;
   const otRatePaise = Math.round(dailySalaryPaise / 8);
   const employee = await Employee.create({ ...parsed.data, otRatePaise, email: parsed.data.email || undefined, sequence, employeeId: `EMP-${sequence}`, passwordHash: await bcrypt.hash(password, 12), rates: [{ dailySalaryPaise, otRatePaise, effectiveFrom: joiningDate }] });
