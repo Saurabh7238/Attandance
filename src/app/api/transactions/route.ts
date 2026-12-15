@@ -70,7 +70,7 @@ export async function POST(req: Request) {
         const { rows } = await getMonthlyPayrollRegister(companyId, parsed.data.month, null, employee.employeeId);
         const row = rows[0];
         if (!row) throw new Error('Payroll row not found');
-        const pdf = generateSalarySlipPdf(parsed.data.month, row);
+        const pdf = generateSalarySlipPdf(parsed.data.month, row, companyId);
         paymentEmail = await emailPaymentPayslip({
           companyId,
           to: employee.email,

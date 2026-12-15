@@ -2,15 +2,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import type { CompanyId } from '@/lib/companies';
 
-export function generateSalarySlipPdf(month: string, row: any) {
+export function generateSalarySlipPdf(month: string, row: any, companyId: CompanyId) {
   const doc = new jsPDF({ orientation: 'portrait', format: 'a4' });
   const printedAt = new Intl.DateTimeFormat('en-IN', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Asia/Kolkata',
   }).format(new Date());
-  const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', '47871.png')).toString('base64');
+  const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
+  const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
   doc.addImage('data:image/png;base64,' + logoBase64, 'PNG', 74, 6, 62, 30.5);
   doc.setFontSize(15);
   doc.text('Salary slip', 14, 52);

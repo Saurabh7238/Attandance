@@ -132,7 +132,8 @@ export async function GET(req: Request) {
       timeStyle: 'short',
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
-    const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', '47871.png')).toString('base64');
+    const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
+    const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
     slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 74, 6, 62, 30.5);
     slipDoc.setFontSize(15);
     slipDoc.text('Salary slip', 14, 52);
