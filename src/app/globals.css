@@ -7,5 +7,6 @@
 
 .payroll-table-scroll{max-height:70vh;overflow:auto}.payroll-table-scroll .table thead th{position:sticky;top:0;z-index:2;background:#fff}
 
-.payroll-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.payroll-actions>*{white-space:nowrap}@media(max-width:650px){.payroll-actions{flex-direction:column;align-items:stretch}.payroll-actions>*{width:100%;text-align:center}}
+.payroll-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.payroll-actions>*{white-space:nowrap}
+.payroll-actions>*{flex:1 1 110px;min-width:0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center}@media(max-width:650px){.payroll-actions{flex-direction:column;align-items:stretch}.payroll-actions>*{width:100%;text-align:center}}
 @media(max-width:650px){.payroll-actions{min-width:140px;gap:6px}.payroll-actions>*{box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere}.payroll-actions button{display:flex;align-items:center;justify-content:center;gap:6px}}
