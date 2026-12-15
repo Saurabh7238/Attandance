@@ -83,20 +83,8 @@ export default function Dashboard() {
         </nav>
       </aside>
       <section className="main">
-        <header className="topbar"><button className="button secondary desktop-refresh" disabled={loading} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><LogoutButton /></header>
+        <header className="topbar dashboard-topbar"><button className="button secondary desktop-refresh" disabled={loading} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><div className="dashboard-topbar-actions">{profile?.role === 'admin' && profile.email && <span className="dashboard-admin-email" title={profile.email}>{profile.email}</span>}{profile?.role === 'admin' && data?.companyId && <Image src={data.companyId === 'green-flow-engineers' ? greenFlowLogo : shreeLogo} alt={data.companyId === 'green-flow-engineers' ? 'Green Flow Engineers' : 'Shree Engineering'} width={450} height={140} priority className="dashboard-company-logo" />}<LogoutButton /></div></header>
         <div className="content">
-          {profile?.role === 'admin' && data?.companyId && (
-            <div style={{ marginBottom: 18 }}>
-              <Image
-                src={data.companyId === 'green-flow-engineers' ? greenFlowLogo : shreeLogo}
-                alt={data.companyId === 'green-flow-engineers' ? 'Green Flow Engineers' : 'Shree Engineering'}
-                width={450}
-                height={140}
-                priority
-                style={{ display: 'block', width: 'auto', height: 64, maxWidth: 'min(100%, 360px)', objectFit: 'contain', objectPosition: 'left center' }}
-              />
-            </div>
-          )}
           <h1 className="title">Welcome, {profile?.name || 'Admin'}</h1>
           <p className="eyebrow">Live figures from attendance and payroll records.</p>
           <div className="toolbar" style={{ marginTop: 18, marginBottom: 0 }}>

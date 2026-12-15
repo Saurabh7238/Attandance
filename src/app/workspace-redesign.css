@@ -1257,3 +1257,62 @@ a:focus-visible {
     border-radius: 20px 20px 0 0;
   }
 }
+
+.dashboard-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dashboard-topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(6px, 1.4vw, 16px);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.dashboard-admin-email {
+  width: clamp(72px, 24vw, 260px);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: clamp(11px, 1.1vw, 14px);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-company-logo {
+  display: block;
+  flex: 0 1 auto;
+  width: auto;
+  height: clamp(30px, 4vw, 48px);
+  max-width: clamp(64px, 18vw, 220px);
+  object-fit: contain;
+}
+
+@media (max-width: 650px) {
+  .dashboard-topbar {
+    height: auto;
+    min-height: 62px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .dashboard-topbar-actions {
+    gap: 6px;
+  }
+
+  .dashboard-admin-email {
+    width: clamp(64px, 22vw, 140px);
+    font-size: 11px;
+  }
+
+  .dashboard-company-logo {
+    height: 32px;
+    max-width: clamp(54px, 18vw, 100px);
+  }
+}
