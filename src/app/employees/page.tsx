@@ -173,10 +173,6 @@ export default function Employees() {
           <div><dt>Joined</dt><dd>{new Date(selected.joiningDate).toLocaleDateString()}</dd></div>
           <div><dt>Status</dt><dd>{selected.deletedAt ? 'Deleted' : selected.status}</dd></div>
         </dl></section>
-        <section><h3>Assignment</h3><dl>
-          <div><dt>Company</dt><dd>{companies.find(company => company.id === selected.companyId)?.name || 'Unassigned'}</dd></div>
-          <div><dt>Site</dt><dd>{selected.siteName || 'Unassigned'}</dd></div>
-        </dl></section>
         <section><h3>Bank details</h3><dl>
           <div><dt>Account number</dt><dd>{selected.bankAccountNumber || '—'}</dd></div>
           <div><dt>Account holder</dt><dd>{selected.bankAccountHolderName || '—'}</dd></div>
