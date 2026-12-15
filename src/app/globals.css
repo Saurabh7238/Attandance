@@ -10,3 +10,33 @@
 .payroll-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.payroll-actions>*{white-space:nowrap}
 .payroll-actions>*{flex:1 1 110px;min-width:0;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center}@media(max-width:650px){.payroll-actions{flex-direction:column;align-items:stretch}.payroll-actions>*{width:100%;text-align:center}}
 @media(max-width:650px){.payroll-actions{min-width:140px;gap:6px}.payroll-actions>*{box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere}.payroll-actions button{display:flex;align-items:center;justify-content:center;gap:6px}}
+
+.payroll-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(110px, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+
+.payroll-actions > * {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  flex: none;
+}
+
+@media (max-width: 650px) {
+  .payroll-actions {
+    grid-template-columns: minmax(140px, 1fr);
+  }
+
+  .payroll-actions > * {
+    white-space: normal;
+  }
+}
