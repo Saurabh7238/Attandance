@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Employee, Payroll, SalaryTransaction, AuditLog } from '@/lib/models';
-import { selectedCompanyId } from '@/lib/companies';
+import { Employee, Payroll, SalaryTransaction, AuditLog, Setting } from '@/lib/models';
+import { companySettingKey, selectedCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
 import { generateSalarySlipPdf } from '@/lib/salary-slip-pdf';
@@ -57,7 +57,13 @@ export async function POST(req: Request) {
   invalidateReportCache();
   let paymentEmail: { sent: boolean; reason?: string } | undefined;
   if (parsed.data.kind === 'Payment') {
-    if (!employee.email) {
+    let settingsDoc = await Setting.findOne({ key: companySettingKey('application', companyId) }).lean() as any;
+    if (!settingsDoc && companyId === 'green-flow-engineers') {
+      settingsDoc = await Setting.findOne({ key: 'application' }).lean() as any;
+    }
+    if ((settingsDoc?.value?.emailPaymentPayslips ?? true) === false) {
+      paymentEmail = { sent: false, reason: 'disabled' };
+    } else if (!employee.email) {
       paymentEmail = { sent: false, reason: 'no_employee_email' };
     } else {
       try {

@@ -34,6 +34,7 @@ export default function PayrollPage(){
    const d=await r.json();
    if(!r.ok)notify(d.error||'Transaction failed.','error');
    else if(txn.kind==='Payment'&&d.paymentEmail?.sent)notify('Payment recorded and payslip emailed to the employee.','success');
+   else if(txn.kind==='Payment'&&d.paymentEmail?.reason==='disabled')notify('Payment recorded. Automatic payslip emails are disabled in Application settings.','info');
    else if(txn.kind==='Payment'&&d.paymentEmail?.reason==='not_configured')notify('Payment recorded. Configure PAYSLIP_GMAIL_APP_PASSWORD to email payslips.','info');
    else if(txn.kind==='Payment'&&d.paymentEmail?.reason==='no_employee_email')notify('Payment recorded, but this employee has no email address.','info');
    else if(txn.kind==='Payment')notify('Payment recorded, but the payslip email could not be sent.','info');
