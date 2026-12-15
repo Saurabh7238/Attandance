@@ -1259,45 +1259,57 @@ a:focus-visible {
 }
 
 .dashboard-topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   min-width: 0;
 }
 
-.dashboard-topbar-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: clamp(6px, 1.4vw, 16px);
-  margin-left: auto;
-  min-width: 0;
+.dashboard-topbar > .desktop-refresh {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.dashboard-topbar > .button:not(.desktop-refresh) {
+  grid-column: 3;
+  justify-self: end;
 }
 
 .dashboard-company-logo {
   display: block;
-  flex: 0 1 auto;
+  grid-column: 2;
+  justify-self: center;
   width: auto;
-  height: clamp(30px, 4vw, 48px);
-  max-width: clamp(64px, 18vw, 220px);
+  height: clamp(56px, 6vw, 74px);
+  max-width: clamp(220px, 30vw, 420px);
   object-fit: contain;
 }
 
 @media (max-width: 650px) {
   .dashboard-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
     height: auto;
-    min-height: 62px;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    min-height: 70px;
+    padding-top: 5px;
+    padding-bottom: 5px;
   }
 
-  .dashboard-topbar-actions {
-    gap: 6px;
+  .dashboard-topbar > .desktop-refresh {
+    display: none;
+  }
+
+  .dashboard-topbar > .button:not(.desktop-refresh) {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .dashboard-company-logo {
-    height: 32px;
-    max-width: clamp(54px, 18vw, 100px);
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
+    height: clamp(42px, 12vw, 56px);
+    max-width: min(42vw, 220px);
   }
 }
+

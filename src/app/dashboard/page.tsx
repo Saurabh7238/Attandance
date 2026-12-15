@@ -83,7 +83,7 @@ export default function Dashboard() {
         </nav>
       </aside>
       <section className="main">
-        <header className="topbar dashboard-topbar"><button className="button secondary desktop-refresh" disabled={loading} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><div className="dashboard-topbar-actions">{profile?.role === 'admin' && data?.companyId && <Image src={data.companyId === 'green-flow-engineers' ? greenFlowLogo : shreeLogo} alt={data.companyId === 'green-flow-engineers' ? 'Green Flow Engineers' : 'Shree Engineering'} width={450} height={140} priority className="dashboard-company-logo" />}<LogoutButton /></div></header>
+        <header className="topbar dashboard-topbar"><button className="button secondary desktop-refresh" disabled={loading} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button>{profile?.role === 'admin' && data?.companyId && <Image src={data.companyId === 'green-flow-engineers' ? greenFlowLogo : shreeLogo} alt={data.companyId === 'green-flow-engineers' ? 'Green Flow Engineers' : 'Shree Engineering'} width={450} height={140} priority className="dashboard-company-logo" />}<LogoutButton /></header>
         <div className="content">
           <h1 className="title">Welcome, {profile?.name || 'Admin'}</h1>
           <p className="eyebrow">Live figures from attendance and payroll records.</p>
