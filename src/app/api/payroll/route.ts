@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   return NextResponse.json(rows.map(row=>({
     employeeId:row.employeeId,
     name:row.name,
-    mobile:row.mobile,
+    email:row.email,
     present:row.present,
     half:row.half,
     absent:row.absent,
