@@ -22,68 +22,47 @@ export async function GET(req: Request) {
     .sort({ sequence: 1 })
     .lean();
 
-  const doc = new jsPDF({ orientation: 'portrait', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'landscape', format: 'a3' });
   const generatedAt = new Intl.DateTimeFormat('en-IN', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Asia/Kolkata',
   }).format(new Date());
 
-  if (!employees.length) {
-    doc.setFontSize(16);
-    doc.text(companyName(companyId) + ' - Employee details', 14, 20);
-    doc.setFontSize(11);
-    doc.text('No employees found.', 14, 34);
-  }
+  doc.setFontSize(16);
+  doc.text(companyName(companyId) + ' - Employee details', 14, 16);
+  doc.setFontSize(9);
+  doc.text('Personal and bank details | Generated: ' + generatedAt + ' IST', 14, 22);
 
-  employees.forEach((employee: any, index: number) => {
-    if (index > 0) doc.addPage();
+  const headers = [
+    'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Designation',
+    'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',
+  ];
+  const body = employees.map((employee: any) => [
+    employee.employeeId || '-',
+    employee.name || '-',
+    employee.mobile || '-',
+    employee.email || '-',
+    employee.aadhaar || '-',
+    employee.designation || '-',
+    employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString('en-IN') : '-',
+    employee.status || '-',
+    employee.bankAccountNumber || '-',
+    employee.bankAccountHolderName || '-',
+    employee.bankName || '-',
+    employee.bankBranch || '-',
+    employee.ifscCode || '-',
+  ]);
 
-    doc.setFontSize(15);
-    doc.text(companyName(companyId) + ' - Employee details', 14, 18);
-    doc.setFontSize(9);
-    doc.text('Generated: ' + generatedAt + ' IST', 14, 25);
-    doc.setFontSize(12);
-    doc.text(employee.name + ' (' + employee.employeeId + ')', 14, 35);
-    doc.setFontSize(10);
-    doc.text('Personal details', 14, 43);
-
-    autoTable(doc, {
-      startY: 46,
-      head: [['Field', 'Details']],
-      body: [
-        ['Employee ID', employee.employeeId || '-'],
-        ['Name', employee.name || '-'],
-        ['Mobile', employee.mobile || '-'],
-        ['Email', employee.email || '-'],
-        ['Aadhaar number', employee.aadhaar || '-'],
-        ['Designation', employee.designation || '-'],
-        ['Joining date', employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString('en-IN') : '-'],
-        ['Status', employee.status || '-'],
-      ],
-      theme: 'grid',
-      styles: { fontSize: 10, cellPadding: 3 },
-      headStyles: { fillColor: [49, 87, 213] },
-      columnStyles: { 0: { cellWidth: 65, fontStyle: 'bold' } },
-    });
-
-    const bankStart = (doc as any).lastAutoTable.finalY + 9;
-    doc.text('Bank details', 14, bankStart);
-    autoTable(doc, {
-      startY: bankStart + 3,
-      head: [['Field', 'Details']],
-      body: [
-        ['Account number', employee.bankAccountNumber || '-'],
-        ['Account holder', employee.bankAccountHolderName || '-'],
-        ['Bank', employee.bankName || '-'],
-        ['Branch', employee.bankBranch || '-'],
-        ['IFSC code', employee.ifscCode || '-'],
-      ],
-      theme: 'grid',
-      styles: { fontSize: 10, cellPadding: 3 },
-      headStyles: { fillColor: [49, 87, 213] },
-      columnStyles: { 0: { cellWidth: 65, fontStyle: 'bold' } },
-    });
+  autoTable(doc, {
+    startY: 28,
+    head: [headers],
+    body: body.length ? body : [['-', 'No employees found', ...Array(11).fill('-')]],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 1.5, overflow: 'linebreak', valign: 'middle' },
+    headStyles: { fillColor: [49, 87, 213], fontSize: 7 },
+    margin: { left: 14, right: 14 },
+    rowPageBreak: 'avoid',
   });
 
   const bytes = doc.output('arraybuffer');

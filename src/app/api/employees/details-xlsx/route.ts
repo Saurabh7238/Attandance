@@ -25,41 +25,40 @@ export async function GET(req: Request) {
   workbook.creator = 'Register';
   workbook.subject = 'Employee personal and bank details';
   const sheet = workbook.addWorksheet('Employee details');
-  const headers = ['Field', ...employees.map((employee: any) => employee.name + ' (' + employee.employeeId + ')')];
+  const headers = [
+    'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Designation',
+    'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',
+  ];
   const headerRow = sheet.addRow(headers);
-  headerRow.height = 34;
+  headerRow.height = 32;
   headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3157D5' } };
   headerRow.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
 
-  const fields: [string, (employee: any) => string][] = [
-    ['Employee ID', employee => employee.employeeId || '-'],
-    ['Name', employee => employee.name || '-'],
-    ['Mobile', employee => employee.mobile || '-'],
-    ['Email', employee => employee.email || '-'],
-    ['Aadhaar number', employee => employee.aadhaar || '-'],
-    ['Designation', employee => employee.designation || '-'],
-    ['Joining date', employee => employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString('en-IN') : '-'],
-    ['Status', employee => employee.status || '-'],
-    ['Account number', employee => employee.bankAccountNumber || '-'],
-    ['Account holder', employee => employee.bankAccountHolderName || '-'],
-    ['Bank', employee => employee.bankName || '-'],
-    ['Branch', employee => employee.bankBranch || '-'],
-    ['IFSC code', employee => employee.ifscCode || '-'],
-  ];
-
-  for (const [label, getValue] of fields) {
-    const row = sheet.addRow([label, ...employees.map(getValue)]);
+  for (const employee of employees as any[]) {
+    const row = sheet.addRow([
+      employee.employeeId || '-',
+      employee.name || '-',
+      employee.mobile || '-',
+      employee.email || '-',
+      employee.aadhaar || '-',
+      employee.designation || '-',
+      employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString('en-IN') : '-',
+      employee.status || '-',
+      employee.bankAccountNumber || '-',
+      employee.bankAccountHolderName || '-',
+      employee.bankName || '-',
+      employee.bankBranch || '-',
+      employee.ifscCode || '-',
+    ]);
+    row.height = 30;
     row.alignment = { vertical: 'middle', wrapText: true };
-    row.getCell(1).font = { bold: true };
-    row.height = 24;
   }
 
-  sheet.getColumn(1).width = 24;
-  for (let column = 2; column <= employees.length + 1; column++) {
-    sheet.getColumn(column).width = 28;
-  }
-  sheet.views = [{ state: 'frozen', xSplit: 1, ySplit: 1 }];
+  const widths = [18, 24, 16, 30, 18, 20, 16, 13, 22, 24, 22, 20, 16];
+  widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+  sheet.views = [{ state: 'frozen', ySplit: 1 }];
+  sheet.autoFilter = 'A1:M' + Math.max(1, employees.length + 1);
   sheet.pageSetup.orientation = 'landscape';
   sheet.pageSetup.fitToPage = true;
   sheet.pageSetup.fitToWidth = 1;
