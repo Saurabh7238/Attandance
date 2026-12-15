@@ -133,10 +133,7 @@ export async function GET(req: Request) {
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
     const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', '47871.png')).toString('base64');
-    slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 78.5, 8, 53, 26);
-    slipDoc.setFontSize(19);
-    slipDoc.setFont('helvetica', 'bold');
-    slipDoc.text(selectedCompany, 105, 40, { align: 'center' });
+    slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 74, 6, 62, 30.5);
     slipDoc.setFontSize(15);
     slipDoc.text('Salary slip', 14, 52);
     slipDoc.setFont('helvetica', 'normal');
