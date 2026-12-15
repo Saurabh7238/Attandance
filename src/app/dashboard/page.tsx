@@ -1,11 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
+import greenFlowLogo from '@/lib/47955.png';
+import shreeLogo from '@/lib/47871.png';
 import { useEffect, useState } from 'react';
 import { CircleHelp, Clock3, UserCheck, UserRound, UserX, type LucideIcon } from 'lucide-react';
 import { LogoutButton } from '../logout-button';
 
 type DashboardData = {
+  companyId: 'green-flow-engineers' | 'shree-engineering';
   date: string;
   employees: number;
   present: number;
@@ -16,7 +20,7 @@ type DashboardData = {
   unassignedSiteEmployees: number;
 };
 
-type Profile = { name?: string; email?: string } | null;
+type Profile = { name?: string; email?: string; role?: string } | null;
 type Stat = { label: string; value: number; Icon: LucideIcon; color: string };
 const localDay = () => {
   const date = new Date();
@@ -81,6 +85,18 @@ export default function Dashboard() {
       <section className="main">
         <header className="topbar"><button className="button secondary desktop-refresh" disabled={loading} onClick={() => setRefreshKey(current => current + 1)}>Refresh</button><LogoutButton /></header>
         <div className="content">
+          {profile?.role === 'admin' && data?.companyId && (
+            <div style={{ marginBottom: 18 }}>
+              <Image
+                src={data.companyId === 'green-flow-engineers' ? greenFlowLogo : shreeLogo}
+                alt={data.companyId === 'green-flow-engineers' ? 'Green Flow Engineers' : 'Shree Engineering'}
+                width={450}
+                height={140}
+                priority
+                style={{ display: 'block', width: 'auto', height: 64, maxWidth: 'min(100%, 360px)', objectFit: 'contain', objectPosition: 'left center' }}
+              />
+            </div>
+          )}
           <h1 className="title">Welcome, {profile?.name || 'Admin'}</h1>
           <p className="eyebrow">Live figures from attendance and payroll records.</p>
           <div className="toolbar" style={{ marginTop: 18, marginBottom: 0 }}>
