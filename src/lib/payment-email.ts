@@ -20,7 +20,7 @@ export async function emailPaymentPayslip(input: {
     auth: { user: sender, pass: appPassword },
   });
   await transporter.sendMail({
-    from: 'Green Flow Engineers <' + sender + '>',
+    from: 'Shree Engineering <' + sender + '>',
     to: input.to,
     subject: 'Salary payment receipt and payslip - ' + input.month,
     text: [
