@@ -166,19 +166,19 @@ export default function Employees() {
         <h2>{selected.name}</h2>
         <section><h3>Personal details</h3><dl>
           <div><dt>Employee ID</dt><dd>{selected.employeeId}</dd></div>
-          <div><dt>Mobile</dt><dd>{selected.mobile || '—'}</dd></div>
-          <div><dt>Email</dt><dd>{selected.email || '—'}</dd></div>
-          <div><dt>Aadhaar number</dt><dd>{selected.aadhaar || '—'}</dd></div>
-          <div><dt>Designation</dt><dd>{selected.designation || '—'}</dd></div>
+          <div><dt>Mobile</dt><dd>{selected.mobile || '-'}</dd></div>
+          <div><dt>Email</dt><dd>{selected.email || '-'}</dd></div>
+          <div><dt>Aadhaar number</dt><dd>{selected.aadhaar || '-'}</dd></div>
+          <div><dt>Designation</dt><dd>{selected.designation || '-'}</dd></div>
           <div><dt>Joined</dt><dd>{new Date(selected.joiningDate).toLocaleDateString()}</dd></div>
           <div><dt>Status</dt><dd>{selected.deletedAt ? 'Deleted' : selected.status}</dd></div>
         </dl></section>
         <section><h3>Bank details</h3><dl>
-          <div><dt>Account number</dt><dd>{selected.bankAccountNumber || '—'}</dd></div>
-          <div><dt>Account holder</dt><dd>{selected.bankAccountHolderName || '—'}</dd></div>
-          <div><dt>Bank</dt><dd>{selected.bankName || '—'}</dd></div>
-          <div><dt>Branch</dt><dd>{selected.bankBranch || '—'}</dd></div>
-          <div><dt>IFSC code</dt><dd>{selected.ifscCode || '—'}</dd></div>
+          <div><dt>Account number</dt><dd>{selected.bankAccountNumber || '-'}</dd></div>
+          <div><dt>Account holder</dt><dd>{selected.bankAccountHolderName || '-'}</dd></div>
+          <div><dt>Bank</dt><dd>{selected.bankName || '-'}</dd></div>
+          <div><dt>Branch</dt><dd>{selected.bankBranch || '-'}</dd></div>
+          <div><dt>IFSC code</dt><dd>{selected.ifscCode || '-'}</dd></div>
         </dl></section>
       </section>}
       {selected && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}><section className="salary-modal" role="dialog" aria-modal="true" aria-labelledby="employee-modal-title"><div className="modal-head"><div><span className="eyebrow">{selected.employeeId}</span><h2 id="employee-modal-title" className="section-title">{viewOnly ? 'Personal & bank details' : 'Employee & salary settings'}</h2></div><div className="action-list">{viewOnly && <button className="button" type="button" onClick={() => window.print()}>Print details</button>}<button className="button secondary" onClick={() => setSelected(null)}>Close</button></div></div>
