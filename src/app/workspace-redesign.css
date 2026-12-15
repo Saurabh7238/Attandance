@@ -1197,18 +1197,6 @@ a:focus-visible {
     width: 100%;
   }
 
-  .employee-row-actions .icon-button.edit {
-    order: 1;
-  }
-
-  .employee-row-actions .icon-button.delete {
-    order: 2;
-  }
-
-  .employee-row-actions .employee-reset-action {
-    order: 3;
-  }
-
   .attendance-actions {
     justify-content: stretch;
     margin-top: 12px;
@@ -1325,3 +1313,31 @@ a:focus-visible {
   }
 }
 
+
+.employee-row-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  align-items: center;
+  justify-content: start;
+  gap: 7px;
+}
+
+.employee-row-actions .icon-button.view {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.employee-row-actions .icon-button.edit {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.employee-row-actions .icon-button.delete {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.employee-row-actions .employee-reset-action {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
