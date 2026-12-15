@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { auth } from '@/lib/auth';
@@ -130,17 +132,19 @@ export async function GET(req: Request) {
       timeStyle: 'short',
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
+    const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', '47871.png')).toString('base64');
+    slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 92, 8, 26, 26);
     slipDoc.setFontSize(19);
     slipDoc.setFont('helvetica', 'bold');
-    slipDoc.text(selectedCompany, 14, 20);
+    slipDoc.text(selectedCompany, 105, 40, { align: 'center' });
     slipDoc.setFontSize(15);
-    slipDoc.text('Salary slip', 14, 32);
+    slipDoc.text('Salary slip', 14, 52);
     slipDoc.setFont('helvetica', 'normal');
     slipDoc.setFontSize(10);
-    slipDoc.text(`Pay period: ${month}`, 14, 41);
-    slipDoc.text(`Generated: ${printedAt} IST`, 14, 47);
+    slipDoc.text(`Pay period: ${month}`, 14, 61);
+    slipDoc.text(`Generated: ${printedAt} IST`, 14, 67);
     autoTable(slipDoc, {
-      startY: 56,
+      startY: 76,
       head: [['Employee details', '']],
       body: [
         ['Employee', row.name],
