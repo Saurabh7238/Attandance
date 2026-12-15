@@ -1341,3 +1341,76 @@ a:focus-visible {
   grid-column: 1 / -1;
   justify-self: start;
 }
+
+.employee-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .employee-print-sheet,
+  .employee-print-sheet * {
+    visibility: visible !important;
+  }
+
+  .employee-print-sheet {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    padding: 0;
+    background: #fff;
+    color: #111;
+    font: 12pt Arial, sans-serif;
+  }
+
+  .employee-print-sheet h1 {
+    margin: 0 0 8px;
+    font-size: 22pt;
+  }
+
+  .employee-print-sheet > h2 {
+    margin: 0 0 22px;
+    font-size: 17pt;
+  }
+
+  .employee-print-sheet section {
+    margin: 0 0 18px;
+    break-inside: avoid;
+  }
+
+  .employee-print-sheet h3 {
+    margin: 0 0 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #999;
+    font-size: 13pt;
+  }
+
+  .employee-print-sheet dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 20px;
+    margin: 0;
+  }
+
+  .employee-print-sheet dl > div {
+    break-inside: avoid;
+  }
+
+  .employee-print-sheet dt {
+    color: #555;
+    font-size: 9pt;
+  }
+
+  .employee-print-sheet dd {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+    font-size: 11pt;
+  }
+}
