@@ -1275,16 +1275,6 @@ a:focus-visible {
   min-width: 0;
 }
 
-.dashboard-admin-email {
-  width: clamp(72px, 24vw, 260px);
-  overflow: hidden;
-  color: var(--muted);
-  font-size: clamp(11px, 1.1vw, 14px);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .dashboard-company-logo {
   display: block;
   flex: 0 1 auto;
@@ -1304,11 +1294,6 @@ a:focus-visible {
 
   .dashboard-topbar-actions {
     gap: 6px;
-  }
-
-  .dashboard-admin-email {
-    width: clamp(64px, 22vw, 140px);
-    font-size: 11px;
   }
 
   .dashboard-company-logo {
