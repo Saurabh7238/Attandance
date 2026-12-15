@@ -133,7 +133,7 @@ export async function GET(req: Request) {
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
     const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', '47871.png')).toString('base64');
-    slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 92, 8, 26, 26);
+    slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 78.5, 8, 53, 26);
     slipDoc.setFontSize(19);
     slipDoc.setFont('helvetica', 'bold');
     slipDoc.text(selectedCompany, 105, 40, { align: 'center' });
