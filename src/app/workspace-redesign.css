@@ -1197,6 +1197,18 @@ a:focus-visible {
     width: 100%;
   }
 
+  .employee-row-actions .icon-button.edit {
+    order: 1;
+  }
+
+  .employee-row-actions .icon-button.delete {
+    order: 2;
+  }
+
+  .employee-row-actions .employee-reset-action {
+    order: 3;
+  }
+
   .attendance-actions {
     justify-content: stretch;
     margin-top: 12px;
