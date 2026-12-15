@@ -33,10 +33,10 @@
 
 @media (max-width: 650px) {
   .payroll-actions {
-    grid-template-columns: minmax(140px, 1fr);
+    grid-template-columns: repeat(3, minmax(90px, 1fr));
   }
 
   .payroll-actions > * {
-    white-space: normal;
+    white-space: nowrap;
   }
 }
