@@ -7,6 +7,7 @@ import { payrollReportSummary } from '@/lib/payroll-report';
 export type PayrollRegisterRow = {
   employeeId: string;
   name: string;
+  mobile: string;
   siteName: string;
   days: { day: number; status: string; otHours: number }[];
   totalDays: number;
@@ -96,6 +97,7 @@ export function buildPayrollRegister(
     return {
       employeeId: employee.employeeId,
       name: employee.name,
+      mobile: employee.mobile || '',
       siteName: employee.siteName || '',
       days: Array.from({ length: daysInMonth }, (_, index) => {
         const record = attendanceByDay.get(index + 1);
@@ -154,7 +156,7 @@ export async function getMonthlyPayrollRegister(
     ...(siteName ? { siteName } : {}),
     ...(employeeId ? { employeeId } : {}),
     ...(activeOnly ? { status: 'Active', deletedAt: null } : {}),
-  }).select('_id employeeId name siteName joiningDate dailySalaryPaise rates').lean() as any[];
+  }).select('_id employeeId name mobile siteName joiningDate dailySalaryPaise rates').lean() as any[];
   if (!employees.length) return buildPayrollRegister([], [], [], [], {}, month);
 
   const employeeIds = employees.map(employee => employee._id);
