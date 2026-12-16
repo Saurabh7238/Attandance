@@ -31,13 +31,17 @@ export async function GET(req: Request) {
   const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
   const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
   const logoId = workbook.addImage({ base64: logoBase64, extension: 'png' });
+  const logoWidth = 200;
+  const logoHeight = companyId === 'green-flow-engineers' ? logoWidth * 724 / 2172 : logoWidth * 542 / 1102;
+  sheet.getRow(1).height = logoHeight * 0.75;
   sheet.addImage(logoId, {
     tl: { col: 5.46, row: 0 },
-    ext: {
-      width: 200,
-      height: companyId === 'green-flow-engineers' ? 200 * 724 / 2172 : 200 * 542 / 1102,
-    },
+    ext: { width: logoWidth, height: logoHeight },
   });
+  const titleCell = sheet.getCell('I1');
+  titleCell.value = 'Employee details';
+  titleCell.font = { bold: true, size: 16 };
+  titleCell.alignment = { vertical: 'middle' };
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
     'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',

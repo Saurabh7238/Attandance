@@ -37,10 +37,12 @@ export async function GET(req: Request) {
   const logoHeight = companyId === 'green-flow-engineers' ? logoWidth * 724 / 2172 : logoWidth * 542 / 1102;
   const pageWidth = doc.internal.pageSize.getWidth();
   doc.addImage('data:image/png;base64,' + logoBase64, 'PNG', (pageWidth - logoWidth) / 2, 6, logoWidth, logoHeight);
+  const logoCenterY = 6 + logoHeight / 2;
+  const labelX = (pageWidth + logoWidth) / 2 + 8;
   doc.setFontSize(16);
-  doc.text('Employee details', pageWidth / 2, 38, { align: 'center' });
+  doc.text('Employee details', labelX, logoCenterY + 2);
   doc.setFontSize(9);
-  doc.text('Generated: ' + generatedAt + ' IST', pageWidth / 2, 44, { align: 'center' });
+  doc.text('Generated: ' + generatedAt + ' IST', labelX, logoCenterY + 8);
 
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
