@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     deletedAt: null,
     $or: [{ companyId }, { companyId: null }, { companyId: { $exists: false } }],
   })
-    .select('employeeId name mobile email aadhaar designation joiningDate status bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode')
+    .select('employeeId name mobile email aadhaar designation siteName joiningDate status bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode')
     .sort({ sequence: 1 })
     .lean();
 
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   doc.text('Personal and bank details | Generated: ' + generatedAt + ' IST', 14, 22);
 
   const headers = [
-    'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Designation',
+    'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Designation', 'Site name',
     'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',
   ];
   const body = employees.map((employee: any) => [
@@ -45,6 +45,7 @@ export async function GET(req: Request) {
     employee.email || '-',
     employee.aadhaar || '-',
     employee.designation || '-',
+    employee.siteName || '-',
     employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString('en-IN') : '-',
     employee.status || '-',
     employee.bankAccountNumber || '-',
@@ -57,7 +58,7 @@ export async function GET(req: Request) {
   autoTable(doc, {
     startY: 28,
     head: [headers],
-    body: body.length ? body : [['-', 'No employees found', ...Array(11).fill('-')]],
+    body: body.length ? body : [['-', 'No employees found', ...Array(12).fill('-')]],
     theme: 'grid',
     styles: { fontSize: 7, cellPadding: 1.5, overflow: 'linebreak', valign: 'middle' },
     headStyles: { fillColor: [49, 87, 213], fontSize: 7 },
