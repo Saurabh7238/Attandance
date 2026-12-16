@@ -38,11 +38,11 @@ export async function GET(req: Request) {
   const pageWidth = doc.internal.pageSize.getWidth();
   doc.addImage('data:image/png;base64,' + logoBase64, 'PNG', (pageWidth - logoWidth) / 2, 6, logoWidth, logoHeight);
   const logoCenterY = 6 + logoHeight / 2;
-  const labelX = (pageWidth + logoWidth) / 2 + 8;
+  const labelX = (pageWidth - logoWidth) / 2 - 8;
   doc.setFontSize(16);
-  doc.text('Employee details', labelX, logoCenterY + 2);
+  doc.text('Employee details', labelX, logoCenterY + 2, { align: 'right' });
   doc.setFontSize(9);
-  doc.text('Generated: ' + generatedAt + ' IST', labelX, logoCenterY + 8);
+  doc.text('Generated: ' + generatedAt + ' IST', labelX, logoCenterY + 8, { align: 'right' });
 
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',

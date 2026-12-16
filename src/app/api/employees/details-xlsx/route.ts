@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     tl: { col: 5.46, row: 0 },
     ext: { width: logoWidth, height: logoHeight },
   });
-  const titleCell = sheet.getCell('I1');
+  const titleCell = sheet.getCell('E1');
   titleCell.value = 'Employee details';
   titleCell.font = { bold: true, size: 16 };
   titleCell.alignment = { vertical: 'middle' };
