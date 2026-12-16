@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee } from '@/lib/models';
-import { selectedCompanyId } from '@/lib/companies';
+import { companyName, selectedCompanyId } from '@/lib/companies';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -25,6 +27,20 @@ export async function GET(req: Request) {
   workbook.creator = 'Register';
   workbook.subject = 'Employee personal and bank details';
   const sheet = workbook.addWorksheet('Employee details');
+  for (let index = 0; index < 6; index += 1) sheet.addRow([]);
+  const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
+  const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
+  const logoId = workbook.addImage({ base64: logoBase64, extension: 'png' });
+  sheet.addImage(logoId, {
+    tl: { col: 0, row: 0 },
+    ext: {
+      width: 200,
+      height: companyId === 'green-flow-engineers' ? 200 * 724 / 2172 : 200 * 542 / 1102,
+    },
+  });
+  const titleCell = sheet.getCell('D2');
+  titleCell.value = companyName(companyId) + ' - Employee details';
+  titleCell.font = { bold: true, size: 16 };
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
     'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',
@@ -57,8 +73,8 @@ export async function GET(req: Request) {
 
   const widths = [18, 24, 16, 30, 18, 22, 16, 13, 22, 24, 22, 20, 16];
   widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
-  sheet.views = [{ state: 'frozen', ySplit: 1 }];
-  sheet.autoFilter = 'A1:M' + Math.max(1, employees.length + 1);
+  sheet.views = [{ state: 'frozen', ySplit: 7 }];
+  sheet.autoFilter = 'A7:M' + Math.max(7, employees.length + 6);
   sheet.pageSetup.orientation = 'landscape';
   sheet.pageSetup.fitToPage = true;
   sheet.pageSetup.fitToWidth = 1;

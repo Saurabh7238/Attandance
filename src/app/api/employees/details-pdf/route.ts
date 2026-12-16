@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee } from '@/lib/models';
@@ -29,10 +31,14 @@ export async function GET(req: Request) {
     timeZone: 'Asia/Kolkata',
   }).format(new Date());
 
+  const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
+  const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
+  const logoHeight = companyId === 'green-flow-engineers' ? 50 * 724 / 2172 : 50 * 542 / 1102;
+  doc.addImage('data:image/png;base64,' + logoBase64, 'PNG', 14, 6, 50, logoHeight);
   doc.setFontSize(16);
-  doc.text(companyName(companyId) + ' - Employee details', 14, 16);
+  doc.text(companyName(companyId) + ' - Employee details', 70, 16);
   doc.setFontSize(9);
-  doc.text('Personal and bank details | Generated: ' + generatedAt + ' IST', 14, 22);
+  doc.text('Personal and bank details | Generated: ' + generatedAt + ' IST', 70, 22);
 
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
@@ -55,7 +61,7 @@ export async function GET(req: Request) {
   ]);
 
   autoTable(doc, {
-    startY: 28,
+    startY: 32,
     head: [headers],
     body: body.length ? body : [['-', 'No employees found', ...Array(11).fill('-')]],
     theme: 'grid',
