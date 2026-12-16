@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     deletedAt: null,
     $or: [{ companyId }, { companyId: null }, { companyId: { $exists: false } }],
   })
-    .select('employeeId name mobile email aadhaar designation siteName joiningDate status bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode')
+    .select('employeeId name mobile email aadhaar siteName joiningDate status bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode')
     .sort({ sequence: 1 })
     .lean();
 
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   workbook.subject = 'Employee personal and bank details';
   const sheet = workbook.addWorksheet('Employee details');
   const headers = [
-    'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Designation', 'Site name',
+    'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
     'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',
   ];
   const headerRow = sheet.addRow(headers);
@@ -42,7 +42,6 @@ export async function GET(req: Request) {
       employee.mobile || '-',
       employee.email || '-',
       employee.aadhaar || '-',
-      employee.designation || '-',
       employee.siteName || '-',
       employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString('en-IN') : '-',
       employee.status || '-',
@@ -56,10 +55,10 @@ export async function GET(req: Request) {
     row.alignment = { vertical: 'middle', wrapText: true };
   }
 
-  const widths = [18, 24, 16, 30, 18, 20, 22, 16, 13, 22, 24, 22, 20, 16];
+  const widths = [18, 24, 16, 30, 18, 22, 16, 13, 22, 24, 22, 20, 16];
   widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
-  sheet.autoFilter = 'A1:N' + Math.max(1, employees.length + 1);
+  sheet.autoFilter = 'A1:M' + Math.max(1, employees.length + 1);
   sheet.pageSetup.orientation = 'landscape';
   sheet.pageSetup.fitToPage = true;
   sheet.pageSetup.fitToWidth = 1;
