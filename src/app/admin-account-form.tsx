@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { signOut } from 'next-auth/react';
 import { notify } from '@/lib/toast';
+import { clearDeviceApiCache } from '@/lib/api-session-cache';
 import { PasswordInput } from './password-input';
 
 export function AdminAccountForm() {
@@ -64,6 +65,7 @@ export function AdminAccountForm() {
       setBusy(false);
     }
     try {
+      await clearDeviceApiCache();
       await signOut({ redirectTo: '/login' });
     } catch {
       notify('Admin login was updated, but sign-out failed. Please sign out manually.', 'error');
