@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee } from '@/lib/models';
-import { companyName, selectedCompanyId } from '@/lib/companies';
+import { selectedCompanyId } from '@/lib/companies';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -32,15 +32,12 @@ export async function GET(req: Request) {
   const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
   const logoId = workbook.addImage({ base64: logoBase64, extension: 'png' });
   sheet.addImage(logoId, {
-    tl: { col: 0, row: 0 },
+    tl: { col: 5.46, row: 0 },
     ext: {
       width: 200,
       height: companyId === 'green-flow-engineers' ? 200 * 724 / 2172 : 200 * 542 / 1102,
     },
   });
-  const titleCell = sheet.getCell('D2');
-  titleCell.value = companyName(companyId) + ' - Employee details';
-  titleCell.font = { bold: true, size: 16 };
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
     'Joining date', 'Status', 'Account number', 'Account holder', 'Bank', 'Branch', 'IFSC code',

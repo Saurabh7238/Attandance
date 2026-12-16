@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee } from '@/lib/models';
-import { companyName, selectedCompanyId } from '@/lib/companies';
+import { selectedCompanyId } from '@/lib/companies';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -33,12 +33,14 @@ export async function GET(req: Request) {
 
   const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
   const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
-  const logoHeight = companyId === 'green-flow-engineers' ? 50 * 724 / 2172 : 50 * 542 / 1102;
-  doc.addImage('data:image/png;base64,' + logoBase64, 'PNG', 14, 6, 50, logoHeight);
+  const logoWidth = 50;
+  const logoHeight = companyId === 'green-flow-engineers' ? logoWidth * 724 / 2172 : logoWidth * 542 / 1102;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  doc.addImage('data:image/png;base64,' + logoBase64, 'PNG', (pageWidth - logoWidth) / 2, 6, logoWidth, logoHeight);
   doc.setFontSize(16);
-  doc.text(companyName(companyId) + ' - Employee details', 70, 16);
+  doc.text('Employee details', pageWidth / 2, 38, { align: 'center' });
   doc.setFontSize(9);
-  doc.text('Personal and bank details | Generated: ' + generatedAt + ' IST', 70, 22);
+  doc.text('Generated: ' + generatedAt + ' IST', pageWidth / 2, 44, { align: 'center' });
 
   const headers = [
     'Employee ID', 'Name', 'Mobile', 'Email', 'Aadhaar number', 'Site name',
@@ -61,7 +63,7 @@ export async function GET(req: Request) {
   ]);
 
   autoTable(doc, {
-    startY: 32,
+    startY: 50,
     head: [headers],
     body: body.length ? body : [['-', 'No employees found', ...Array(11).fill('-')]],
     theme: 'grid',
