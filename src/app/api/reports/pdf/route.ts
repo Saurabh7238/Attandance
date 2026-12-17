@@ -6,7 +6,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Attendance, Employee, Payroll, Setting } from '@/lib/models';
+import { Attendance, Employee, Payroll, SalaryTransaction, Setting } from '@/lib/models';
 import { isCompanyId, selectedCompanyId, companySettingKey, type CompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
@@ -15,6 +15,68 @@ import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 import { attendanceStatusCode } from '@/lib/attendance-status';
 
 const payrollStatusCode = attendanceStatusCode;
+
+function salarySlipResponse(month: string, row: any, companyId: CompanyId) {
+  const slipDoc = new jsPDF({ orientation: 'portrait', format: 'a4' });
+  const printedAt = new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata',
+  }).format(new Date());
+  const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
+  const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
+  slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 74, 6, 62, 30.5);
+  slipDoc.setFontSize(15);
+  slipDoc.text('Salary slip', 14, 52);
+  slipDoc.setFont('helvetica', 'normal');
+  slipDoc.setFontSize(10);
+  slipDoc.text(`Pay period: ${month}`, 14, 61);
+  slipDoc.text(`Generated: ${printedAt} IST`, 14, 67);
+  autoTable(slipDoc, {
+    startY: 76,
+    head: [['Employee details', '']],
+    body: [
+      ['Employee', row.name],
+      ['Employee ID', row.employeeId],
+      ['Site', row.siteName || 'Unassigned'],
+      ['Present / Half / Absent', `${row.present} / ${row.half} / ${row.absent}`],
+      ['Total OT hours', Number(row.totalOtHours || 0).toFixed(2)],
+    ],
+    theme: 'grid',
+    styles: { fontSize: 10, cellPadding: 3 },
+    headStyles: { fillColor: [49, 87, 213] },
+    columnStyles: { 0: { cellWidth: 75, fontStyle: 'bold' } },
+  });
+  autoTable(slipDoc, {
+    startY: (slipDoc as any).lastAutoTable.finalY + 8,
+    head: [['Salary details', 'Amount (INR)']],
+    body: [
+      ['Attendance salary', (row.attendancePayPaise / 100).toFixed(2)],
+      ['Overtime pay', (row.otAmountPaise / 100).toFixed(2)],
+      ['Total salary', (row.totalSalaryPaise / 100).toFixed(2)],
+      ['Advance', (row.advancesPaise / 100).toFixed(2)],
+      ['Paid', (row.paidPaise / 100).toFixed(2)],
+      ['Net balance', (row.netPaise / 100).toFixed(2)],
+    ],
+    theme: 'grid',
+    styles: { fontSize: 10, cellPadding: 3 },
+    headStyles: { fillColor: [49, 87, 213] },
+    columnStyles: { 0: { cellWidth: 75, fontStyle: 'bold' }, 1: { halign: 'right' } },
+    didParseCell: data => {
+      if (data.section === 'body' && data.row.index === 5) {
+        data.cell.styles.fontStyle = 'bold';
+        data.cell.styles.textColor = [4, 120, 87];
+      }
+    },
+  });
+  return new NextResponse(slipDoc.output('arraybuffer'), {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="salary-slip-${row.employeeId}-${month}.pdf"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
 
 const getCachedCompanyDisplayName = unstable_cache(
   async (companyId: CompanyId) => companyDisplayName(companyId),
@@ -94,25 +156,62 @@ export async function GET(req: Request) {
   const [year, selectedMonth] = month.split('-').map(Number);
   const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
   const end = new Date(Date.UTC(year, selectedMonth, 1));
-  const companyId = selectedCompanyId(req);
-  if (session.user.role === 'employee' && slip) {
-    const employee = await Employee.findById(session.user.id).select('_id employeeId companyId').lean() as any;
-    if (!employee || employee.employeeId !== requestedEmployeeId || employee.companyId !== companyId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+  let companyId = selectedCompanyId(req);
+  if (slip) {
+    const employee = session.user.role === 'employee'
+      ? await Employee.findById(session.user.id).select('_id employeeId name companyId siteName').lean() as any
+      : await Employee.findOne({ employeeId: requestedEmployeeId, companyId }).select('_id employeeId name companyId siteName').lean() as any;
+    if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+    if (session.user.role === 'employee') {
+      if (employee.employeeId !== requestedEmployeeId || !isCompanyId(employee.companyId)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      }
+      companyId = employee.companyId;
     }
-    const setting = await Setting.findOne({ key: companySettingKey('application', companyId) }).select('value').lean() as any;
-    const legacySetting = !setting && companyId === 'green-flow-engineers'
-      ? await Setting.findOne({ key: 'application' }).select('value').lean() as any
-      : null;
-    if ((setting || legacySetting)?.value?.showEmployeeSalarySlips !== true) {
+
+    const [setting, payroll, payments] = await Promise.all([
+      Setting.findOne({ key: companySettingKey('application', companyId) }).select('value').lean() as any,
+      Payroll.findOne({
+        employee: employee._id,
+        month,
+        finalizedAt: { $exists: true, $ne: null },
+      }).select('snapshot totalPaise status').lean() as any,
+      SalaryTransaction.aggregate([
+        { $match: { employee: employee._id, month, kind: 'Payment' } },
+        { $group: { _id: null, totalPaise: { $sum: '$amountPaise' } } },
+      ]),
+    ]);
+    let legacySetting: any = null;
+    if (!setting && companyId === 'green-flow-engineers') {
+      legacySetting = await Setting.findOne({ key: 'application' }).select('value').lean();
+    }
+    if (session.user.role === 'employee' && (setting || legacySetting)?.value?.showEmployeeSalarySlips !== true) {
       return NextResponse.json({ error: 'Salary slips are not enabled for your account' }, { status: 403 });
     }
-    const finalized = await Payroll.findOne({
-      employee: employee._id,
-      month,
-      finalizedAt: { $exists: true, $ne: null },
-    }).select('_id').lean();
-    if (!finalized) return NextResponse.json({ error: 'Finalized salary slip not found' }, { status: 404 });
+    if (!payroll?.snapshot) return NextResponse.json({ error: 'Finalized salary slip not found' }, { status: 404 });
+
+    const snapshot = payroll.snapshot;
+    const attendancePayPaise = Number(snapshot.basicPaise || 0);
+    const otAmountPaise = Number(snapshot.otPaise || 0);
+    const advancesPaise = Number(snapshot.advancesPaise || 0);
+    const totalSalaryPaise = attendancePayPaise + otAmountPaise + Number(snapshot.bonusPaise || 0) - Number(snapshot.deductionsPaise || 0);
+    const paidPaise = Number(payments[0]?.totalPaise || 0);
+    const row = {
+      employeeId: employee.employeeId,
+      name: employee.name,
+      siteName: employee.siteName || '',
+      present: Number(snapshot.present || 0),
+      half: Number(snapshot.half || 0),
+      absent: Number(snapshot.absent || 0),
+      totalOtHours: Number(snapshot.otHours || 0),
+      attendancePayPaise,
+      otAmountPaise,
+      totalSalaryPaise,
+      advancesPaise,
+      paidPaise,
+      netPaise: Math.max(0, Number(payroll.totalPaise ?? snapshot.totalPaise ?? (totalSalaryPaise - advancesPaise)) - paidPaise),
+    };
+    return salarySlipResponse(month, row, companyId);
   }
   const requestedSite = session.user.role === 'admin' ? url.searchParams.get('siteName') : null;
   let reportEmployee: any = null;
@@ -141,71 +240,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
   }
 
-  if (slip) {
-    const { rows } = await getMonthlyPayrollRegister(companyId, month, null, requestedEmployeeId!);
-    const row = rows[0];
-    if (!row) return NextResponse.json({ error: 'Employee payroll record not found' }, { status: 404 });
-    const slipDoc = new jsPDF({ orientation: 'portrait', format: 'a4' });
-    const printedAt = new Intl.DateTimeFormat('en-IN', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: 'Asia/Kolkata',
-    }).format(new Date());
-    const logoFile = companyId === 'green-flow-engineers' ? '47955.png' : '47871.png';
-    const logoBase64 = readFileSync(join(process.cwd(), 'src', 'lib', logoFile)).toString('base64');
-    slipDoc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', 74, 6, 62, 30.5);
-    slipDoc.setFontSize(15);
-    slipDoc.text('Salary slip', 14, 52);
-    slipDoc.setFont('helvetica', 'normal');
-    slipDoc.setFontSize(10);
-    slipDoc.text(`Pay period: ${month}`, 14, 61);
-    slipDoc.text(`Generated: ${printedAt} IST`, 14, 67);
-    autoTable(slipDoc, {
-      startY: 76,
-      head: [['Employee details', '']],
-      body: [
-        ['Employee', row.name],
-        ['Employee ID', row.employeeId],
-        ['Site', row.siteName || 'Unassigned'],
-        ['Present / Half / Absent', `${row.present} / ${row.half} / ${row.absent}`],
-        ['Total OT hours', row.totalOtHours.toFixed(2)],
-      ],
-      theme: 'grid',
-      styles: { fontSize: 10, cellPadding: 3 },
-      headStyles: { fillColor: [49, 87, 213] },
-      columnStyles: { 0: { cellWidth: 75, fontStyle: 'bold' } },
-    });
-    autoTable(slipDoc, {
-      startY: (slipDoc as any).lastAutoTable.finalY + 8,
-      head: [['Salary details', 'Amount (INR)']],
-      body: [
-        ['Attendance salary', (row.attendancePayPaise / 100).toFixed(2)],
-        ['Overtime pay', (row.otAmountPaise / 100).toFixed(2)],
-        ['Total salary', (row.totalSalaryPaise / 100).toFixed(2)],
-        ['Advance', (row.advancesPaise / 100).toFixed(2)],
-        ['Paid', (row.paidPaise / 100).toFixed(2)],
-        ['Net balance', (row.netPaise / 100).toFixed(2)],
-      ],
-      theme: 'grid',
-      styles: { fontSize: 10, cellPadding: 3 },
-      headStyles: { fillColor: [49, 87, 213] },
-      columnStyles: { 0: { cellWidth: 75, fontStyle: 'bold' }, 1: { halign: 'right' } },
-      didParseCell: data => {
-        if (data.section === 'body' && data.row.index === 5) {
-          data.cell.styles.fontStyle = 'bold';
-          data.cell.styles.textColor = [4, 120, 87];
-        }
-      },
-    });
-    const slipBytes = slipDoc.output('arraybuffer');
-    return new NextResponse(slipBytes, {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="salary-slip-${row.employeeId}-${month}.pdf"`,
-        'Cache-Control': 'no-store',
-      },
-    });
-  }
   const doc = new jsPDF({ orientation: 'landscape', format: 'a3' });
   doc.setFontSize(18);
   doc.text(kind === 'payroll' ? 'Payroll report' : 'Attendance report', 14, 17);

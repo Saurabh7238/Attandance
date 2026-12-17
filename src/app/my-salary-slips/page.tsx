@@ -68,8 +68,6 @@ export default function MySalarySlips() {
           <a
             className="button salary-slip-view"
             href={`/api/reports/pdf?kind=payroll&month=${selectedSlip.month}&employeeId=${encodeURIComponent(employeeId)}&slip=1`}
-            target="_blank"
-            rel="noopener noreferrer"
           >
             View full salary slip
           </a>
