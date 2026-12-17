@@ -238,6 +238,122 @@ body {
   border-radius: 11px;
 }
 
+.account-security-card {
+  display: grid;
+  max-width: 720px;
+  gap: 20px;
+  margin-top: 24px;
+  overflow: hidden;
+  padding: 0 0 22px;
+  border-top: 3px solid #7958ec;
+}
+
+.account-security-header {
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid #eee9f7;
+  background: linear-gradient(110deg, #faf8ff, #fff 72%);
+}
+
+.account-security-header .eyebrow {
+  color: #7047eb;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+
+.account-security-header .section-title {
+  margin: 5px 0 6px;
+  color: #35265e;
+  font-size: 20px;
+  letter-spacing: -.025em;
+}
+
+.account-security-header .metric-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.account-security-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 24px;
+}
+
+.account-security-fields label {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  font-weight: 650;
+}
+
+.account-security-fields .input {
+  width: 100%;
+  font-weight: 400;
+}
+
+.account-security-fields .input:read-only {
+  background: #f8f7fb;
+  color: #657187;
+}
+
+.account-security-actions {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 0 24px;
+}
+
+.account-security-actions .button {
+  min-width: 190px;
+}
+
+.account-save-message {
+  margin: 0;
+  color: #16794c;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.account-form-error {
+  margin: 0 24px;
+  padding: 11px 13px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #b42318;
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .account-security-card {
+    gap: 17px;
+  }
+
+  .account-security-header {
+    padding: 19px 17px 15px;
+  }
+
+  .account-security-fields {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 0 17px;
+  }
+
+  .account-security-actions {
+    padding: 0 17px;
+  }
+
+  .account-security-actions .button {
+    width: 100%;
+  }
+
+  .account-form-error {
+    margin: 0 17px;
+  }
+}
+
 .password-input-wrapper {
   position: relative;
   display: block;
