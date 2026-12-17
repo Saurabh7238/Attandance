@@ -42,7 +42,7 @@ const employeeItems: MenuItem[] = [
   { label: 'Leave', href: '/my-attendance?section=leave#leave-request', icon: ClipboardCheck },
   { label: 'My overtime', href: '/my-overtime', icon: Clock3 },
   { label: 'My reports', href: '/my-reports', icon: FileText },
-  { label: 'My salary slips', href: '/my-salary-slips', icon: ReceiptText },
+  { label: 'My salary', href: '/my-salary-slips', icon: ReceiptText },
   { label: 'Profile', href: '/my-profile', icon: UserRound },
 ];
 
@@ -52,10 +52,13 @@ export function MobileMenu() {
   const pathname = usePathname();
   const isEmployee = pathname.startsWith('/my-');
   const isAdmin = adminPaths.some(path => pathname === path || pathname.startsWith(`${path}/`));
-  const items = isEmployee ? employeeItems : adminItems;
   const [open, setOpen] = useState(false);
   const [activeHref, setActiveHref] = useState<string | null>(null);
   const [companyId, setCompanyId] = useState<CompanyId>(defaultCompanyId);
+  const [hasFinalizedSalary, setHasFinalizedSalary] = useState(false);
+  const items = isEmployee
+    ? employeeItems.filter(item => item.href !== '/my-salary-slips' || hasFinalizedSalary)
+    : adminItems;
 
   useEffect(() => {
     const stored = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('register-company='))?.slice('register-company='.length);
@@ -78,6 +81,24 @@ export function MobileMenu() {
       setActiveHref(null);
     }
   }, [isEmployee, pathname]);
+
+  useEffect(() => {
+    if (!isEmployee || !open) return;
+    let current = true;
+    fetch('/api/my-salary-slips', { cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error('Salary availability could not be checked.');
+        return response.json();
+      })
+      .then(data => {
+        if (current) setHasFinalizedSalary(data.allowed === true && data.slips?.length > 0);
+      })
+      .catch(error => {
+        console.error('Could not check finalized salary availability for the menu.', error);
+        if (current) setHasFinalizedSalary(true);
+      });
+    return () => { current = false; };
+  }, [isEmployee, open]);
 
   useEffect(() => {
     if (!open) return;
