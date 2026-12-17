@@ -42,6 +42,7 @@ const employeeItems: MenuItem[] = [
   { label: 'Leave', href: '/my-attendance?section=leave#leave-request', icon: ClipboardCheck },
   { label: 'My overtime', href: '/my-overtime', icon: Clock3 },
   { label: 'My reports', href: '/my-reports', icon: FileText },
+  { label: 'My salary slips', href: '/my-salary-slips', icon: ReceiptText },
   { label: 'Profile', href: '/my-profile', icon: UserRound },
 ];
 
