@@ -6,7 +6,7 @@ import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
 
 type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null };
-type Profile = { employeeId?: string; name?: string } | null;
+type Profile = { employeeId?: string; name?: string; showSalarySlips?: boolean } | null;
 type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
 type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; status: string };
 type RequestDraft = { date: string; requestedStatus: RequestStatus; reason: string };
@@ -169,6 +169,7 @@ export default function MyAttendance() {
             <button type="button" className="button" aria-expanded={form} aria-controls="leave-request" onClick={() => openRequest()}>
               {form ? 'Request form opened' : 'Request leave or attendance change'}
             </button>
+            {profile?.showSalarySlips && <Link className="button secondary" href="/my-salary-slips">My salary slips</Link>}
           </div>
 
           <div className="grid cards">
