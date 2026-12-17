@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
 import { Employee, AuditLog, Setting } from '@/lib/models';
-import { companies, companySettingKey, isCompanyId } from '@/lib/companies';
+import { companies, companyName, companySettingKey, isCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { capitalizeWords } from '@/lib/text-format';
 
@@ -31,7 +31,7 @@ export async function GET() {
   const settingKeys = [...companies.map(company => companySettingKey('application', company.id)), 'application'];
   const [employee, settings] = await Promise.all([
     Employee.findById(session.user.id)
-      .select('employeeId name mobile email aadhaar bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode designation joiningDate status dailySalaryPaise otRatePaise companyId')
+      .select('employeeId name mobile email aadhaar bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode designation joiningDate status dailySalaryPaise otRatePaise companyId siteName')
       .lean() as any,
     Setting.find({ key: { $in: settingKeys } }).select('key value').lean() as any,
   ]);
@@ -45,6 +45,12 @@ export async function GET() {
     : null;
   const showPayRates = (companySetting || legacySetting)?.value?.showEmployeePayRates === true;
   const showSalarySlips = (companySetting || legacySetting)?.value?.showEmployeeSalarySlips === true;
+  const configuredCompanyName = (companySetting || legacySetting)?.value?.companyName;
+  const currentCompanyName = typeof configuredCompanyName === 'string' && configuredCompanyName.trim()
+    ? configuredCompanyName.trim()
+    : isCompanyId(employee.companyId)
+      ? companyName(employee.companyId)
+      : 'Company';
   const profileWindow = await Setting.findOne({
     key: companySettingKey('profileCorrectionWindow', employee.companyId),
   }).select('value').lean() as any;
@@ -61,6 +67,8 @@ export async function GET() {
     bankName: employee.bankName,
     bankBranch: employee.bankBranch,
     ifscCode: employee.ifscCode,
+    companyName: currentCompanyName,
+    siteName: employee.siteName || '',
     profileComplete: Boolean(
       employee.name
       && employee.mobile
