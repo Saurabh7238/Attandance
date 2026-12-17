@@ -1,3 +1,11 @@
 .day.leave{background:#f2eaff;color:#7047a3}.day.holiday{background:#e7f4fb;color:#16709a}
 input.attendance-ot-hours{-moz-appearance:textfield;appearance:textfield}
 input.attendance-ot-hours::-webkit-inner-spin-button,input.attendance-ot-hours::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.salary-slip-summary{display:grid;gap:14px;max-width:620px;margin-top:18px}
+.salary-slip-month{width:100%;margin-top:-7px}
+.salary-slip-total{display:grid;gap:5px;padding:17px;border-radius:12px;background:#f0eaff}
+.salary-slip-total strong{font-size:clamp(24px,7vw,34px);color:#4338ca}
+.salary-slip-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.salary-slip-meta>div{display:grid;justify-items:start;gap:7px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.salary-slip-view{display:inline-flex;justify-self:start}
+@media(max-width:650px){.content.salary-slip-page{padding:72px 14px max(18px,env(safe-area-inset-bottom))}.salary-slip-page .page-nav{margin-bottom:14px}.salary-slip-page .title{font-size:22px}.salary-slip-page>.eyebrow{margin:4px 0 0}.salary-slip-summary{gap:11px;margin-top:14px}.salary-slip-total{padding:14px}.salary-slip-meta{gap:8px}.salary-slip-meta>div{padding:10px}.salary-slip-view{width:100%;justify-content:center;text-align:center}}
