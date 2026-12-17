@@ -1,1 +1,3 @@
 .day.leave{background:#f2eaff;color:#7047a3}.day.holiday{background:#e7f4fb;color:#16709a}
+input.attendance-ot-hours{-moz-appearance:textfield;appearance:textfield}
+input.attendance-ot-hours::-webkit-inner-spin-button,input.attendance-ot-hours::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
