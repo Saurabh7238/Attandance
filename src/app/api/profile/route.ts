@@ -44,6 +44,7 @@ export async function GET() {
     ? settings.find((setting: any) => setting.key === 'application')
     : null;
   const showPayRates = (companySetting || legacySetting)?.value?.showEmployeePayRates === true;
+  const showSalarySlips = (companySetting || legacySetting)?.value?.showEmployeeSalarySlips === true;
   const profileWindow = await Setting.findOne({
     key: companySettingKey('profileCorrectionWindow', employee.companyId),
   }).select('value').lean() as any;
@@ -75,6 +76,7 @@ export async function GET() {
     joiningDate: employee.joiningDate,
     status: employee.status,
     showPayRates,
+    showSalarySlips,
     profileUpdatesOpen,
     ...(showPayRates ? { dailySalaryPaise: employee.dailySalaryPaise, otRatePaise: Math.round(employee.dailySalaryPaise / 8) } : {}),
   });

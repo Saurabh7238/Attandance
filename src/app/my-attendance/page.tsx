@@ -152,6 +152,7 @@ export default function MyAttendance() {
           <Link className="active" href="/my-attendance">My attendance</Link>
           <Link href="/my-overtime">My overtime</Link>
           <Link href="/my-reports">My reports</Link>
+          <Link href="/my-salary-slips">My salary slips</Link>
           <Link href="/my-profile">My profile</Link>
         </nav>
       </aside>

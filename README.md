@@ -12,11 +12,7 @@ Requirements: Node.js 20.9 or newer and a MongoDB Atlas replica set cluster (dat
 4. Create the first administrator once by sending `POST /api/setup` JSON `{ "setupSecret": "...", "email": "owner@example.com", "password": "a-long-unique-password" }`. The password must be at least 14 characters. The endpoint refuses setup after the first administrator exists. Remove `SETUP_SECRET` from the environment after the owner account is created.
 5. Sign in at `/login`. Admins use email; employees use their generated `EMP-...` ID. Employee passwords are shown once after creation or reset.
 
-For automatic payslip emails after payment transactions, generate Google App Passwords with 2-Step Verification enabled. Set PAYSLIP_GMAIL_APP_PASSWORD for saurabh13623@gmail.com and GREEN_FLOW_GMAIL_APP_PASSWORD for greenflowengineers@gmail.com in .env.local. Keep both app passwords private. Advance transactions do not send email.
-
 ## Deploying to Vercel
-
-Set both PAYSLIP_GMAIL_APP_PASSWORD (for Shree Engineering) and GREEN_FLOW_GMAIL_APP_PASSWORD (for Green Flow Engineers) in the Vercel project environment settings. Each company sends payslips from its corresponding Gmail account.
 
 Import this project into Vercel and configure `MONGODB_URI`, `AUTH_SECRET`, `APP_URL`, and (only during owner bootstrap) `SETUP_SECRET` in project environment settings. Keep the Atlas network policy aligned with the Vercel deployment. Do not copy secrets into source code or client-side variables. Configure Atlas automated snapshots and retention in the Atlas project because those controls depend on the selected Atlas plan.
 

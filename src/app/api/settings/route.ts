@@ -21,7 +21,7 @@ const schema = z.object({
   paidHoliday: z.boolean(),
   paidWeeklyOff: z.boolean(),
   showEmployeePayRates: z.boolean().default(false),
-  emailPaymentPayslips: z.boolean().default(true),
+  showEmployeeSalarySlips: z.boolean().default(false),
 });
 
 function defaultSettings(companyId: ReturnType<typeof selectedCompanyId>) {
@@ -40,7 +40,7 @@ function defaultSettings(companyId: ReturnType<typeof selectedCompanyId>) {
     paidHoliday: false,
     paidWeeklyOff: false,
     showEmployeePayRates: false,
-    emailPaymentPayslips: true,
+    showEmployeeSalarySlips: false,
   };
 }
 

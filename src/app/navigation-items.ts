@@ -14,5 +14,6 @@ export const employeeLinks = [
   ['My attendance', '/my-attendance'],
   ['My overtime', '/my-overtime'],
   ['My reports', '/my-reports'],
+  ['My salary slips', '/my-salary-slips'],
   ['My profile', '/my-profile'],
 ] as const;

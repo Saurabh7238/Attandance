@@ -6,8 +6,8 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Attendance, Employee } from '@/lib/models';
-import { isCompanyId, selectedCompanyId, type CompanyId } from '@/lib/companies';
+import { Attendance, Employee, Payroll, Setting } from '@/lib/models';
+import { isCompanyId, selectedCompanyId, companySettingKey, type CompanyId } from '@/lib/companies';
 import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
@@ -85,7 +85,7 @@ export async function GET(req: Request) {
   if (!month || !/^[0-9]{4}-[0-9]{2}$/.test(month) || !['attendance', 'payroll'].includes(kind)) {
     return NextResponse.json({ error: 'Valid month and report kind required' }, { status: 400 });
   }
-  if (kind === 'payroll' && session.user.role !== 'admin') {
+  if (kind === 'payroll' && session.user.role !== 'admin' && !(session.user.role === 'employee' && slip)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
   }
   if (slip && !requestedEmployeeId) return NextResponse.json({ error: 'employeeId is required for a salary slip' }, { status: 400 });
@@ -95,6 +95,25 @@ export async function GET(req: Request) {
   const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
   const end = new Date(Date.UTC(year, selectedMonth, 1));
   const companyId = selectedCompanyId(req);
+  if (session.user.role === 'employee' && slip) {
+    const employee = await Employee.findById(session.user.id).select('_id employeeId companyId').lean() as any;
+    if (!employee || employee.employeeId !== requestedEmployeeId || employee.companyId !== companyId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    }
+    const setting = await Setting.findOne({ key: companySettingKey('application', companyId) }).select('value').lean() as any;
+    const legacySetting = !setting && companyId === 'green-flow-engineers'
+      ? await Setting.findOne({ key: 'application' }).select('value').lean() as any
+      : null;
+    if ((setting || legacySetting)?.value?.showEmployeeSalarySlips !== true) {
+      return NextResponse.json({ error: 'Salary slips are not enabled for your account' }, { status: 403 });
+    }
+    const finalized = await Payroll.findOne({
+      employee: employee._id,
+      month,
+      finalizedAt: { $exists: true, $ne: null },
+    }).select('_id').lean();
+    if (!finalized) return NextResponse.json({ error: 'Finalized salary slip not found' }, { status: 404 });
+  }
   const requestedSite = session.user.role === 'admin' ? url.searchParams.get('siteName') : null;
   let reportEmployee: any = null;
   let attendanceRows: any[] = [];

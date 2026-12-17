@@ -2,12 +2,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
-import { Employee, Payroll, SalaryTransaction, AuditLog, Setting } from '@/lib/models';
-import { companySettingKey, selectedCompanyId } from '@/lib/companies';
+import { Employee, Payroll, SalaryTransaction, AuditLog } from '@/lib/models';
+import { selectedCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
-import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
-import { generateSalarySlipPdf } from '@/lib/salary-slip-pdf';
-import { emailPaymentPayslip } from '@/lib/payment-email';
 
 const input = z.object({
   employeeId: z.string().min(1), month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -55,37 +52,5 @@ export async function POST(req: Request) {
   }
   await AuditLog.create({ actor: session.user.email || session.user.id, action: 'salary-transaction.create', entity: 'SalaryTransaction', entityId: String(transaction._id), companyId, changes: { ...parsed.data, employeeId: employee.employeeId } });
   invalidateReportCache();
-  let paymentEmail: { sent: boolean; reason?: string } | undefined;
-  if (parsed.data.kind === 'Payment') {
-    let settingsDoc = await Setting.findOne({ key: companySettingKey('application', companyId) }).lean() as any;
-    if (!settingsDoc && companyId === 'green-flow-engineers') {
-      settingsDoc = await Setting.findOne({ key: 'application' }).lean() as any;
-    }
-    if ((settingsDoc?.value?.emailPaymentPayslips ?? true) === false) {
-      paymentEmail = { sent: false, reason: 'disabled' };
-    } else if (!employee.email) {
-      paymentEmail = { sent: false, reason: 'no_employee_email' };
-    } else {
-      try {
-        const { rows } = await getMonthlyPayrollRegister(companyId, parsed.data.month, null, employee.employeeId);
-        const row = rows[0];
-        if (!row) throw new Error('Payroll row not found');
-        const pdf = generateSalarySlipPdf(parsed.data.month, row, companyId);
-        paymentEmail = await emailPaymentPayslip({
-          companyId,
-          to: employee.email,
-          employeeName: employee.name,
-          employeeId: employee.employeeId,
-          month: parsed.data.month,
-          amountPaise: parsed.data.amountPaise,
-          paymentDate: transactionDate,
-          method: parsed.data.method,
-          pdf,
-        });
-      } catch {
-        paymentEmail = { sent: false, reason: 'send_failed' };
-      }
-    }
-  }
-  return NextResponse.json({ created: true, id: String(transaction._id), ...(paymentEmail ? { paymentEmail } : {}) }, { status: 201 });
+  return NextResponse.json({ created: true, id: String(transaction._id) }, { status: 201 });
 }
