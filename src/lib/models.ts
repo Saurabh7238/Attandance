@@ -1,4 +1,5 @@
 import mongoose, { Schema, models, model } from 'mongoose';
+import { capitalizeWords } from '@/lib/text-format';
 
 const EmployeeSchema = new Schema({
   employeeId: { type: String, required: true, unique: true, immutable: true, index: true },
@@ -7,7 +8,7 @@ const EmployeeSchema = new Schema({
   name: { type: String, required: true, trim: true }, mobile: { type: String, required: true },
   email: { type: String, lowercase: true, trim: true }, aadhaar: { type: String, trim: true },
   bankAccountNumber: { type: String, trim: true }, bankAccountHolderName: { type: String, trim: true },
-  bankName: { type: String, trim: true }, bankBranch: { type: String, trim: true }, ifscCode: { type: String, uppercase: true, trim: true },
+  bankName: { type: String, trim: true, set: (value: string) => capitalizeWords(value) }, bankBranch: { type: String, trim: true }, ifscCode: { type: String, uppercase: true, trim: true },
   designation: String, photoUrl: String,
   joiningDate: { type: Date, required: true }, leavingDate: Date,
   dailySalaryPaise: { type: Number, required: true, min: 0 }, otRatePaise: { type: Number, required: true, min: 0 },

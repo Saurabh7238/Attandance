@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { notify } from '@/lib/toast';
+import { capitalizeWords } from '@/lib/text-format';
 import { PasswordInput } from '../password-input';
 
 type Profile = {
@@ -62,7 +63,7 @@ export default function MyProfile() {
       aadhaar: String(form.get('aadhaar') || ''),
       bankAccountNumber: String(form.get('bankAccountNumber') || ''),
       bankAccountHolderName: String(form.get('bankAccountHolderName') || ''),
-      bankName: String(form.get('bankName') || ''),
+      bankName: capitalizeWords(String(form.get('bankName') || '')),
       bankBranch: String(form.get('bankBranch') || ''),
       ifscCode: String(form.get('ifscCode') || '').toUpperCase(),
     };

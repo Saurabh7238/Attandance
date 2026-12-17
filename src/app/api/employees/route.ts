@@ -9,6 +9,7 @@ import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { TEMPORARY_EMPLOYEE_PASSWORD } from '@/lib/employee-credentials';
+import { capitalizeWords } from '@/lib/text-format';
 
 const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), companyId: z.string().refine(isCompanyId, 'Choose a company'), siteName: z.string().trim().min(1).max(100), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative() });
 export async function GET(req:Request) {
@@ -61,7 +62,7 @@ const updateForm = z.object({
   aadhaar:z.string().trim().regex(/^\d{12}$/, 'Aadhar number must contain 12 digits').optional().or(z.literal('')),
   bankAccountNumber:z.string().trim().regex(/^\d{6,18}$/, 'Account number must contain 6 to 18 digits').optional().or(z.literal('')),
   bankAccountHolderName:z.string().trim().min(1).max(120).optional().or(z.literal('')),
-  bankName:z.string().trim().min(1).max(120).optional().or(z.literal('')),
+  bankName:z.string().trim().min(1).max(120).transform(capitalizeWords).optional().or(z.literal('')),
   bankBranch:z.string().trim().min(1).max(120).optional().or(z.literal('')),
   ifscCode:z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid 11-character IFSC code').optional().or(z.literal('')),
   designation:z.string().max(80).optional(),

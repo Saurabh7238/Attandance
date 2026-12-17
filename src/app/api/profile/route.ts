@@ -6,6 +6,7 @@ import { connectDB } from '@/lib/db';
 import { Employee, AuditLog, Setting } from '@/lib/models';
 import { companies, companySettingKey, isCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
+import { capitalizeWords } from '@/lib/text-format';
 
 const profileDetails = z.object({
   name: z.string().trim().min(1).max(120),
@@ -14,7 +15,7 @@ const profileDetails = z.object({
   aadhaar: z.string().trim().regex(/^\d{12}$/, 'Aadhar number must contain 12 digits'),
   bankAccountNumber: z.string().trim().regex(/^\d{6,18}$/, 'Account number must contain 6 to 18 digits'),
   bankAccountHolderName: z.string().trim().min(1).max(120),
-  bankName: z.string().trim().min(1).max(120),
+  bankName: z.string().trim().min(1).max(120).transform(capitalizeWords),
   bankBranch: z.string().trim().min(1).max(120),
   ifscCode: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid 11-character IFSC code'),
 });
