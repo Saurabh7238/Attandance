@@ -31,6 +31,7 @@ function requestDetails(input: RequestInfo | URL, init?: RequestInit) {
   const request = typeof Request !== 'undefined' && input instanceof Request ? input : null;
   const url = new URL(request ? request.url : String(input), window.location.origin);
   if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/')) return null;
+  if (url.pathname === '/api/my-salary-slips') return null;
 
   const method = (init?.method || request?.method || 'GET').toUpperCase();
   const authRoute = url.pathname.startsWith('/api/auth/');

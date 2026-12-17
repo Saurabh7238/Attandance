@@ -94,6 +94,10 @@ test('persists cached API data across app reloads and invalidates it after a suc
     const url = '/api/dashboard?date=2026-12-16';
     const initial = await window.fetch(url);
     assert.deepEqual(await initial.json(), { version: 1 });
+    const salarySlips = await window.fetch('/api/my-salary-slips');
+    assert.deepEqual(await salarySlips.json(), { version: 1 });
+    assert.equal(salarySlips.headers.get('X-Register-Cache'), null);
+    assert.equal(storage.records.size, 1);
 
     fakeNavigator.onLine = false;
     Object.defineProperty(globalThis, 'window', {

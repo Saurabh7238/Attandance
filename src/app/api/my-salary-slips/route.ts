@@ -4,15 +4,17 @@ import { connectDB } from '@/lib/db';
 import { Employee, Payroll, Setting } from '@/lib/models';
 import { companies, companySettingKey } from '@/lib/companies';
 
+const noStoreHeaders = { headers: { 'Cache-Control': 'private, no-store, max-age=0' } };
+
 export async function GET() {
   const session = await auth();
   if (session?.user?.role !== 'employee') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, ...noStoreHeaders });
   }
 
   await connectDB();
   const employee = await Employee.findById(session.user.id).select('employeeId companyId').lean() as any;
-  if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+  if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404, ...noStoreHeaders });
 
   const settingKeys = [...companies.map(company => companySettingKey('application', company.id)), 'application'];
   const settings = await Setting.find({ key: { $in: settingKeys } }).select('key value').lean() as any[];
@@ -23,7 +25,7 @@ export async function GET() {
   const allowed = (companySetting || legacySetting)?.value?.showEmployeeSalarySlips === true;
 
   if (!allowed) {
-    return NextResponse.json({ allowed: false, slips: [] });
+    return NextResponse.json({ allowed: false, slips: [] }, noStoreHeaders);
   }
 
   const payrolls = await Payroll.find({
@@ -40,5 +42,5 @@ export async function GET() {
       finalizedAt: payroll.finalizedAt,
       totalPaise: payroll.totalPaise,
     })),
-  });
+  }, noStoreHeaders);
 }
