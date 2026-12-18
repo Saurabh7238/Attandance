@@ -40,11 +40,12 @@ export function buildMonthlyReportTrend(
     paymentsByEmployee.set(employeeId, (paymentsByEmployee.get(employeeId) || 0) + amount);
   }
 
-  const totalPayrollPaise = payrollRows.reduce(
+  const finalizedPayrollRows = payrollRows.filter(row => row.finalizedAt);
+  const totalPayrollPaise = finalizedPayrollRows.reduce(
     (total, row) => total + (Number(row.totalPaise) || 0),
     0,
   );
-  const paidAtMonthEnd = payrollRows.reduce((total, row) => {
+  const paidAtMonthEnd = finalizedPayrollRows.reduce((total, row) => {
     if (row.status !== 'Paid') return total;
     const employeeId = String(row.employee);
     const recordedPayments = paymentsByEmployee.get(employeeId) || 0;

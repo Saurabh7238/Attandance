@@ -77,10 +77,11 @@ export async function GET(req: Request) {
     Payroll.find({
       month: { $in: trendMonth ? [trendMonth] : keys },
       employee: { $in: companyIds },
-    }).select('employee month status totalPaise').lean(),
+      finalizedAt: { $exists: true, $ne: null },
+    }).select('employee month status totalPaise finalizedAt').lean(),
     Attendance.find({ employee: { $in: activeIds }, date: { $gte: selectedDate, $lt: tomorrow } }).select('employee status'),
     Attendance.find({ employee: { $in: activeIds }, date: { $gte: new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth(), 1)), $lt: tomorrow } }).select('employee status otHours'),
-    Payroll.find({ employee: { $in: activeIds }, month, status: { $ne: 'Paid' } }).select('totalPaise').lean(),
+    Payroll.find({ employee: { $in: activeIds }, month, finalizedAt: { $exists: true, $ne: null }, status: { $ne: 'Paid' } }).select('totalPaise').lean(),
     trendMonth
       ? SalaryTransaction.find({
         employee: { $in: companyIds },

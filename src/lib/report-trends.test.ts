@@ -29,7 +29,7 @@ describe('monthly report trends', () => {
     const trend = buildMonthlyReportTrend(
       '2025-04',
       [],
-      [{ employee: 'employee-1', status: 'Partially Paid', totalPaise: 100000 }],
+      [{ employee: 'employee-1', status: 'Partially Paid', totalPaise: 100000, finalizedAt: new Date('2025-04-01') }],
       [
         { employee: 'employee-1', date: new Date('2025-04-02'), amountPaise: 25000 },
         { employee: 'employee-1', date: new Date('2025-04-10'), amountPaise: 25000 },
@@ -44,5 +44,19 @@ describe('monthly report trends', () => {
     assert.equal(trend[9].pending, 50000);
     assert.equal(trend[29].paid, 50000);
     assert.equal(trend[29].pending, 50000);
+  });
+
+  it('does not count payroll previews as pending payroll', () => {
+    const trend = buildMonthlyReportTrend(
+      '2025-04',
+      [],
+      [
+        { employee: 'employee-1', status: 'Paid', totalPaise: 100000, finalizedAt: new Date('2025-04-01') },
+        { employee: 'employee-2', status: 'Pending', totalPaise: 400400 },
+      ],
+      [],
+    );
+
+    assert.equal(trend[29].pending, 0);
   });
 });
