@@ -96,7 +96,7 @@ export async function GET(req: Request) {
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF0FF' } };
   sheet.getRow(1).height = 24;
   sheet.mergeCells(2, 1, 2, sheet.columnCount);
-  sheet.getCell('A2').value = `Attendance Report${siteName ? ` - ${siteName}` : ''} - ${month}${session.user.role === 'employee' ? ' (daily cells: status / OT hours)' : ''}`;
+  sheet.getCell('A2').value = `Attendance Report${siteName ? ` - ${siteName}` : ''} - ${month} (daily cells: status / OT hours)`;
   sheet.getRow(2).alignment = { horizontal: 'center', vertical: 'middle' };
   sheet.getRow(2).font = { bold: true, size: 12, color: { argb: 'FF52657A' } };
   sheet.getRow(2).height = 22;
@@ -117,9 +117,9 @@ export async function GET(req: Request) {
       row.employeeId,
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
-      ...row.days.map((day: { status: string; otHours: number }) => session.user.role === 'employee'
-        ? `${getAttendanceStatusCode(day.status)}\n${day.otHours.toFixed(2)}`
-        : getAttendanceStatusCode(day.status)),
+      ...row.days.map((day: { status: string; otHours: number }) =>
+        `${getAttendanceStatusCode(day.status)}\n${day.otHours.toFixed(2)}`,
+      ),
     ]);
     dataRow.height = 22;
     dataRow.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };

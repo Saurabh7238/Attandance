@@ -397,18 +397,14 @@ export async function GET(req: Request) {
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 8.5, halign: 'center' }]),
     );
-    const note = session.user.role === 'employee'
-      ? 'Daily cells show attendance status on line 1 and OT hours on line 2: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.'
-      : 'Daily cells show attendance status: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.';
+    const note = 'Daily cells show attendance status on line 1 and OT hours on line 2: P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked.';
     doc.setFontSize(7);
     doc.text(note, 8, 30);
     body = rows.map(row => [
       row.employeeId,
       session.user.role === 'admin' ? row.name : '',
       session.user.role === 'admin' ? row.siteName : '',
-      ...row.days.map(day => session.user.role === 'employee'
-        ? `${payrollStatusCode[day.status] || '-'}\n${day.otHours.toFixed(2)}`
-        : payrollStatusCode[day.status] || '-'),
+      ...row.days.map(day => `${payrollStatusCode[day.status] || '-'}\n${day.otHours.toFixed(2)}`),
     ]);
     autoTable(doc, {
       startY: 34,
