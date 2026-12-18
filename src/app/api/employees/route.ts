@@ -139,7 +139,10 @@ export async function PATCH(req:Request){
   if(rateChanged){employee.rates=employee.rates||[];const rawEffective=changes.effectiveFrom||new Date();const effectiveFrom=new Date(Date.UTC(rawEffective.getUTCFullYear(),rawEffective.getUTCMonth(),rawEffective.getUTCDate()));if(employee.rates.some((r:any)=>new Date(r.effectiveFrom).getTime()===effectiveFrom.getTime()))return NextResponse.json({error:'A rate already exists for that effective date'},{status:409});const dailySalaryPaise=changes.dailySalaryPaise??employee.dailySalaryPaise;const otRatePaise=Math.round(dailySalaryPaise/8);employee.rates.push({dailySalaryPaise,otRatePaise,effectiveFrom});employee.dailySalaryPaise=dailySalaryPaise;employee.otRatePaise=otRatePaise;}
   const {dailySalaryPaise,effectiveFrom,status,...other}=changes;Object.assign(employee,other);
   if (status === 'Deleted') { employee.status = 'Inactive'; employee.deletedAt = new Date(); }
-  else if (status) employee.status = status;
+  else if (status) {
+    employee.status = status;
+    if (status === 'Active') employee.leavingDate = undefined;
+  }
   if(other.email==='')employee.email=undefined as any;
   const optionalSensitiveFields=['aadhaar','bankAccountNumber','bankAccountHolderName','bankName','bankBranch','ifscCode'] as const;
   optionalSensitiveFields.forEach(field=>{if(other[field]==='')employee[field]=undefined;});
