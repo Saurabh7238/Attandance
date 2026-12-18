@@ -87,7 +87,7 @@ export async function GET(req: Request) {
     { width: 18 },
     { width: 24 },
     { width: 22 },
-    ...Array.from({ length: daysInMonth }, () => ({ width: 5.5 })),
+    ...Array.from({ length: daysInMonth }, () => ({ width: 8 })),
   ];
   sheet.mergeCells(1, 1, 1, sheet.columnCount);
   sheet.getCell('A1').value = exportCompany;
@@ -121,7 +121,7 @@ export async function GET(req: Request) {
         `${getAttendanceStatusCode(day.status)}\n${day.otHours.toFixed(2)}`,
       ),
     ]);
-    dataRow.height = 22;
+    dataRow.height = 30;
     dataRow.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     dataRow.eachCell((cell, columnNumber) => {
       if (columnNumber <= 4) cell.alignment = { horizontal: 'left', vertical: 'middle' };
