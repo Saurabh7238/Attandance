@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { PageNavigation } from '../page-navigation';
+import { companies } from '@/lib/companies';
 
 type SalarySlip = {
   month: string;
+  companyId: string;
   status: string;
   finalizedAt: string;
   totalPaise: number;
@@ -14,7 +16,7 @@ export default function MySalarySlips() {
   const [employeeId, setEmployeeId] = useState('');
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [slips, setSlips] = useState<SalarySlip[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState('');
+  const [selectedKey, setSelectedKey] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -27,12 +29,12 @@ export default function MySalarySlips() {
         setAllowed(data.allowed);
         setEmployeeId(data.employeeId || '');
         setSlips(data.slips || []);
-        setSelectedMonth(data.slips?.[0]?.month || '');
+        setSelectedKey(data.slips?.[0] ? `${data.slips[0].month}:${data.slips[0].companyId}` : '');
       })
       .catch((reason: Error) => setError(reason.message))
   }, []);
 
-  const selectedSlip = slips.find(slip => slip.month === selectedMonth);
+  const selectedSlip = slips.find(slip => `${slip.month}:${slip.companyId}` === selectedKey);
   const formatMonth = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const formatMoney = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -52,10 +54,10 @@ export default function MySalarySlips() {
           <select
             className="input salary-slip-month"
             id="salary-slip-month"
-            value={selectedMonth}
-            onChange={event => setSelectedMonth(event.target.value)}
+            value={selectedKey}
+            onChange={event => setSelectedKey(event.target.value)}
           >
-            {slips.map(slip => <option key={slip.month} value={slip.month}>{formatMonth(slip.month)}</option>)}
+            {slips.map(slip => <option key={`${slip.month}:${slip.companyId}`} value={`${slip.month}:${slip.companyId}`}>{formatMonth(slip.month)} · {companies.find(company => company.id === slip.companyId)?.name || slip.companyId}</option>)}
           </select>
           <div className="salary-slip-total">
             <span className="metric-label">Finalized salary after advances and deductions</span>
@@ -67,7 +69,7 @@ export default function MySalarySlips() {
           </div>
           <a
             className="button salary-slip-view"
-            href={`/api/reports/pdf?kind=payroll&month=${selectedSlip.month}&employeeId=${encodeURIComponent(employeeId)}&slip=1`}
+            href={`/api/reports/pdf?kind=payroll&month=${selectedSlip.month}&employeeId=${encodeURIComponent(employeeId)}&companyId=${encodeURIComponent(selectedSlip.companyId)}&slip=1`}
           >
             View full salary slip
           </a>

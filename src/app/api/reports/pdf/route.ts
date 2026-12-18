@@ -13,6 +13,7 @@ import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
 import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 import { attendanceStatusCode } from '@/lib/attendance-status';
+import { assignmentOverlaps, assignmentForDate, attendanceBelongsToCompany, employeeAssignments, transactionBelongsToCompany } from '@/lib/employee-assignments';
 
 const payrollStatusCode = attendanceStatusCode;
 
@@ -96,9 +97,9 @@ const getCachedEmployeeReportData = unstable_cache(
     const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
     const end = new Date(Date.UTC(year, selectedMonth, 1));
     const [employee, attendanceRows] = await Promise.all([
-      Employee.findById(employeeId).select('_id employeeId name companyId').lean(),
+      Employee.findById(employeeId).select('_id employeeId name companyId siteName joiningDate assignments').lean(),
       Attendance.find({ employee: employeeId, date: { $gte: start, $lt: end } })
-        .select('employee date status otHours')
+        .select('employee companyId date status otHours siteName')
         .lean(),
     ]);
     return { employee, attendanceRows };
@@ -112,16 +113,23 @@ const getCachedAdminAttendanceData = unstable_cache(
     const [year, selectedMonth] = month.split('-').map(Number);
     const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
     const end = new Date(Date.UTC(year, selectedMonth, 1));
-    const employees = await Employee.find({ companyId })
-      .select('_id employeeId name siteName')
+    const allEmployees = await Employee.find()
+      .select('_id employeeId name siteName companyId joiningDate leavingDate assignments')
       .lean() as any[];
+    const employees = allEmployees.filter(employee => assignmentOverlaps(employee, companyId, start, end));
     const attendanceRows = await Attendance.find({
       employee: { $in: employees.map(employee => employee._id) },
       date: { $gte: start, $lt: end },
     })
       .select('employee date status otHours siteName')
       .lean() as any[];
-    return { employees, attendanceRows };
+    const employeeById = new Map(employees.map(employee => [String(employee._id), employee]));
+    return {
+      employees,
+      attendanceRows: attendanceRows.filter(row =>
+        attendanceBelongsToCompany(employeeById.get(String(row.employee)), row, companyId),
+      ),
+    };
   },
   ['admin-attendance-report-data-v2'],
   { revalidate: 300, tags: ['reports'] },
@@ -144,6 +152,7 @@ export async function GET(req: Request) {
   const preview = url.searchParams.get('preview') === '1';
   const slip = kind === 'payroll' && url.searchParams.get('slip') === '1';
   const requestedEmployeeId = url.searchParams.get('employeeId');
+  const requestedCompanyId = url.searchParams.get('companyId');
   if (!month || !/^[0-9]{4}-[0-9]{2}$/.test(month) || !['attendance', 'payroll'].includes(kind)) {
     return NextResponse.json({ error: 'Valid month and report kind required' }, { status: 400 });
   }
@@ -158,28 +167,32 @@ export async function GET(req: Request) {
   const end = new Date(Date.UTC(year, selectedMonth, 1));
   let companyId = selectedCompanyId(req);
   if (slip) {
-    const employee = session.user.role === 'employee'
-      ? await Employee.findById(session.user.id).select('_id employeeId name companyId siteName').lean() as any
-      : await Employee.findOne({ employeeId: requestedEmployeeId, companyId }).select('_id employeeId name companyId siteName').lean() as any;
-    if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
     if (session.user.role === 'employee') {
-      if (employee.employeeId !== requestedEmployeeId || !isCompanyId(employee.companyId)) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      if (!requestedCompanyId || !isCompanyId(requestedCompanyId)) {
+        return NextResponse.json({ error: 'Choose a valid company for this salary slip.' }, { status: 400 });
       }
-      companyId = employee.companyId;
+      companyId = requestedCompanyId;
+    }
+    const employee = session.user.role === 'employee'
+      ? await Employee.findById(session.user.id).select('_id employeeId name companyId siteName joiningDate assignments').lean() as any
+      : await Employee.findOne({ employeeId: requestedEmployeeId, $or: [{ companyId }, { 'assignments.companyId': companyId }] }).select('_id employeeId name companyId siteName joiningDate assignments').lean() as any;
+    if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+    if (session.user.role === 'employee' && employee.employeeId !== requestedEmployeeId) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    }
+    if (!assignmentOverlaps(employee, companyId, start, end)) {
+      return NextResponse.json({ error: 'Employee had no assignment to this company during this month.' }, { status: 404 });
     }
 
-    const [setting, payroll, payments] = await Promise.all([
+    const [setting, payroll, paymentRows] = await Promise.all([
       Setting.findOne({ key: companySettingKey('application', companyId) }).select('value').lean() as any,
       Payroll.findOne({
         employee: employee._id,
         month,
+        $or: [{ companyId }, { companyId: { $exists: false } }],
         finalizedAt: { $exists: true, $ne: null },
-      }).select('snapshot totalPaise status').lean() as any,
-      SalaryTransaction.aggregate([
-        { $match: { employee: employee._id, month, kind: 'Payment' } },
-        { $group: { _id: null, totalPaise: { $sum: '$amountPaise' } } },
-      ]),
+      }).select('companyId snapshot totalPaise status').lean() as any,
+      SalaryTransaction.find({ employee: employee._id, month, kind: 'Payment' }).select('companyId date month amountPaise').lean(),
     ]);
     let legacySetting: any = null;
     if (!setting && companyId === 'green-flow-engineers') {
@@ -195,11 +208,14 @@ export async function GET(req: Request) {
     const otAmountPaise = Number(snapshot.otPaise || 0);
     const advancesPaise = Number(snapshot.advancesPaise || 0);
     const totalSalaryPaise = attendancePayPaise + otAmountPaise + Number(snapshot.bonusPaise || 0) - Number(snapshot.deductionsPaise || 0);
-    const paidPaise = Number(payments[0]?.totalPaise || 0);
+    const paidPaise = paymentRows
+      .filter((payment: any) => transactionBelongsToCompany(employee, payment, companyId))
+      .reduce((total: number, payment: any) => total + Number(payment.amountPaise || 0), 0);
+    const assignment = assignmentForDate(employee, start);
     const row = {
       employeeId: employee.employeeId,
       name: employee.name,
-      siteName: employee.siteName || '',
+      siteName: snapshot.siteName || assignment?.siteName || employee.siteName || '',
       present: Number(snapshot.present || 0),
       half: Number(snapshot.half || 0),
       absent: Number(snapshot.absent || 0),
@@ -224,7 +240,9 @@ export async function GET(req: Request) {
     if (!reportEmployee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const displayCompanyId = isCompanyId(reportEmployee?.companyId) ? reportEmployee.companyId : companyId;
+  const displayCompanyId = reportEmployee
+    ? assignmentForDate(reportEmployee, start)?.companyId || companyId
+    : companyId;
   const employeeListPromise = kind === 'attendance' && session.user.role === 'admin'
     ? getCachedAdminAttendanceData(companyId, month).then(data => data.employees)
     : Promise.resolve([]);
@@ -354,14 +372,28 @@ export async function GET(req: Request) {
         if (!requestedSite) return true;
         if (row.siteName === requestedSite) return true;
         const employeeRecord = companyEmployees.find(record => String(record._id) === String(row.employee));
-        return !row.siteName && employeeRecord?.siteName === requestedSite;
+        return !row.siteName && assignmentForDate(employeeRecord, row.date)?.siteName === requestedSite;
       });
     }
     if (requestedSite && session.user.role === 'admin') {
-      const employeesWithSiteRecords = new Set(attendanceRows.map(row => String(row.employee)));
-      employees = employees.filter(record => record.siteName === requestedSite || employeesWithSiteRecords.has(String(record._id)));
+      employees = employees.filter(record => employeeAssignments(record).some(assignment =>
+        assignment.companyId === companyId
+        && assignment.siteName === requestedSite
+        && new Date(assignment.effectiveFrom) < end
+        && (!assignment.effectiveTo || new Date(assignment.effectiveTo) >= start),
+      ));
     }
-    const { daysInMonth, rows } = buildAttendanceCalendar(employees, attendanceRows, month);
+    const reportEmployees = session.user.role === 'admin'
+      ? employees.map(record => ({
+        ...record,
+        siteName: requestedSite || employeeAssignments(record)
+          .filter(assignment => assignment.companyId === companyId
+            && new Date(assignment.effectiveFrom) < end
+            && (!assignment.effectiveTo || new Date(assignment.effectiveTo) >= start))
+          .sort((left, right) => new Date(right.effectiveFrom).getTime() - new Date(left.effectiveFrom).getTime())[0]?.siteName || '',
+      }))
+      : employees;
+    const { daysInMonth, rows } = buildAttendanceCalendar(reportEmployees, attendanceRows, month);
     const dayColumnStyles = Object.fromEntries(
       Array.from({ length: daysInMonth }, (_, index) => [index + 3, { cellWidth: 8.5, halign: 'center' }]),
     );

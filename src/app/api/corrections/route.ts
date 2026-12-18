@@ -5,6 +5,7 @@ import { connectDB } from '@/lib/db';
 import { Attendance, AuditLog, CorrectionRequest, Employee } from '@/lib/models';
 import { isCompanyId, selectedCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
+import { assignmentForDate } from '@/lib/employee-assignments';
 
 const requestSchema = z.object({
   date: z.coerce.date(),
@@ -47,19 +48,20 @@ export async function POST(req: Request) {
   const parsed = requestSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: 'Invalid correction request', details: parsed.error.flatten() }, { status: 400 });
   await connectDB();
-  const employee = await Employee.findById(session.user.id);
+  const employee: any = await Employee.findById(session.user.id);
   if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!isCompanyId(employee.companyId)) {
-    return NextResponse.json({ error: 'Your profile is not assigned to a company yet. Please contact your administrator.' }, { status: 409 });
-  }
   const date = new Date(Date.UTC(parsed.data.date.getUTCFullYear(), parsed.data.date.getUTCMonth(), parsed.data.date.getUTCDate()));
   if (date < new Date(Date.UTC(employee.joiningDate.getUTCFullYear(), employee.joiningDate.getUTCMonth(), employee.joiningDate.getUTCDate()))) {
     return NextResponse.json({ error: 'Date is before your joining date' }, { status: 400 });
   }
+  const assignment = assignmentForDate(employee, date);
+  if (!assignment || !isCompanyId(assignment.companyId)) {
+    return NextResponse.json({ error: 'There is no company assignment for this date. Please contact your administrator.' }, { status: 409 });
+  }
   const record = await Attendance.findOne({ employee: employee._id, date }).select('status');
   const item = await CorrectionRequest.create({
     employee: employee._id,
-    companyId: employee.companyId,
+    companyId: assignment.companyId,
     date,
     currentStatus: record?.status || 'Not Marked',
     requestedStatus: parsed.data.requestedStatus,
@@ -70,7 +72,7 @@ export async function POST(req: Request) {
     action: 'attendance-correction.request',
     entity: 'CorrectionRequest',
     entityId: String(item._id),
-    companyId: employee.companyId,
+    companyId: assignment.companyId,
   });
   invalidateReportCache();
   return NextResponse.json({ created: true }, { status: 201 });
@@ -98,7 +100,7 @@ export async function PATCH(req: Request) {
       { companyId: { $exists: false }, employee: { $in: employees.map(employee => employee._id) } },
       { companyId: { $exists: false }, employee: { $in: unassignedEmployees.map(employee => employee._id) } },
     ],
-  }).populate('employee', 'employeeId companyId siteName');
+  }).populate('employee', 'employeeId companyId siteName joiningDate assignments');
   if (!correction || correction.status !== 'Pending') return NextResponse.json({ error: 'Pending request not found' }, { status: 404 });
 
   correction.status = parsed.data.decision;
@@ -115,7 +117,8 @@ export async function PATCH(req: Request) {
       {
         $set: {
           status: correction.requestedStatus,
-          siteName: correction.employee.siteName,
+          companyId: correction.companyId || assignmentForDate(correction.employee, correction.date)?.companyId,
+          siteName: assignmentForDate(correction.employee, correction.date)?.siteName || correction.employee.siteName,
           employeeConfirmedAt: null,
           changedBy: correction.reviewedBy,
           changeReason: `Approved correction: ${correction.reason}`,

@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
+import { companies } from '@/lib/companies';
 
-type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null };
-type Profile = { employeeId?: string; name?: string } | null;
+type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null; companyId?: string | null; siteName?: string };
+type Profile = { employeeId?: string; name?: string; assignments?: { companyId: string; siteName: string; effectiveFrom: string; effectiveTo?: string | null }[] } | null;
 type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
 type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; status: string };
 type RequestDraft = { date: string; requestedStatus: RequestStatus; reason: string };
@@ -24,6 +25,7 @@ export default function MyAttendance() {
   const [attendanceLoading, setAttendanceLoading] = useState(true);
   const [attendanceError, setAttendanceError] = useState('');
   const [profile, setProfile] = useState<Profile>(null);
+  const [companyFilter, setCompanyFilter] = useState('all');
   const [requests, setRequests] = useState<CorrectionRequest[]>([]);
   const [form, setForm] = useState(false);
   const [confirmingDate, setConfirmingDate] = useState('');
@@ -71,17 +73,20 @@ export default function MyAttendance() {
     const daysInMonth = new Date(year, selectedMonth, 0).getDate();
     return Array.from({ length: daysInMonth }, (_, index) => {
       const date = new Date(Date.UTC(year, selectedMonth - 1, index + 1)).toISOString().slice(0, 10);
-      const status = rows.find(row => row.date.slice(0, 10) === date)?.status || 'Not Marked';
-      return { day: index + 1, date, status };
+      const record = rows.find(row => row.date.slice(0, 10) === date);
+      const status = record?.status || 'Not Marked';
+      return { day: index + 1, date, status, record };
     });
   }, [month, rows]);
 
-  const counts = rows.reduce((totals, row) => {
+  const visibleRows = companyFilter === 'all' ? rows : rows.filter(row => row.companyId === companyFilter);
+  const assignedCompanies = [...new Set((profile?.assignments || []).map(assignment => assignment.companyId))];
+  const counts = visibleRows.reduce((totals, row) => {
     totals[row.status] = (totals[row.status] || 0) + 1;
     return totals;
   }, { Present: 0, Absent: 0, 'Half Day': 0, Leave: 0, 'Weekly Off': 0, Holiday: 0 } as Record<string, number>);
-  const overtimeHours = rows.reduce((total, row) => total + (row.otHours || 0), 0);
-  const today = rows.find(row => row.date.slice(0, 10) === new Date().toISOString().slice(0, 10));
+  const overtimeHours = visibleRows.reduce((total, row) => total + (row.otHours || 0), 0);
+  const today = visibleRows.find(row => row.date.slice(0, 10) === new Date().toISOString().slice(0, 10));
 
   function statusClass(status: string) {
     if (status === 'Present') return 'present';
@@ -166,6 +171,12 @@ export default function MyAttendance() {
             <label className="metric-label">Month
               <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
             </label>
+            {assignedCompanies.length > 1 && <label className="metric-label">Company
+              <select className="input" value={companyFilter} onChange={event => setCompanyFilter(event.target.value)}>
+                <option value="all">All companies</option>
+                {assignedCompanies.map(companyId => <option key={companyId} value={companyId}>{companies.find(company => company.id === companyId)?.name || companyId}</option>)}
+              </select>
+            </label>}
             <button type="button" className="button" aria-expanded={form} aria-controls="leave-request" onClick={() => openRequest()}>
               {form ? 'Request form opened' : 'Request leave or attendance change'}
             </button>
@@ -214,14 +225,17 @@ export default function MyAttendance() {
           <section id="attendance-calendar" className="card">
             <h2 className="section-title">Attendance calendar</h2>
             <div className="calendar" aria-label={`Attendance for ${month}`}>
-              {days.map(day => (
-                <div key={day.day} title={`${day.date}: ${day.status}`} className={`day ${statusClass(day.status)}`}>
+              {days.map(day => {
+                const record = day.record && (companyFilter === 'all' || day.record.companyId === companyFilter) ? day.record : null;
+                const status = record?.status || (day.record ? 'Not Marked' : day.status);
+                const companyName = companies.find(company => company.id === record?.companyId)?.name;
+                return <div key={day.day} title={`${day.date}: ${status}${companyName ? ` · ${companyName}` : ''}${record?.siteName ? ` · ${record.siteName}` : ''}`} className={`day ${statusClass(status)}`}>
                   {day.day}
                   <span style={{ fontSize: 12 }}>
-                    {day.status === 'Not Marked' ? '' : day.status === 'Weekly Off' ? 'Off' : day.status === 'Present' ? 'P' : day.status === 'Absent' ? 'A' : day.status === 'Half Day' ? '½' : day.status === 'Leave' ? 'L' : 'H'}
+                    {status === 'Not Marked' ? '' : status === 'Weekly Off' ? 'Off' : status === 'Present' ? 'P' : status === 'Absent' ? 'A' : status === 'Half Day' ? '½' : status === 'Leave' ? 'L' : 'H'}
                   </span>
-                </div>
-              ))}
+                </div>;
+              })}
             </div>
             <div className="toolbar">
               <span className="badge green">Present</span>
@@ -239,9 +253,9 @@ export default function MyAttendance() {
               ? <p role="status" className="eyebrow">Loading attendance…</p>
               : attendanceError
                 ? <p role="alert" className="notice">{attendanceError}</p>
-                : rows.slice().reverse().map(row => (
+                : visibleRows.slice().reverse().map(row => (
               <div className="row" key={row.date}>
-                <span>{new Date(row.date).toLocaleDateString()} · {row.status}</span>
+                <span>{new Date(row.date).toLocaleDateString()} · {row.status}<small className="block eyebrow">{companies.find(company => company.id === row.companyId)?.name || 'Company'}{row.siteName ? ` · ${row.siteName}` : ''}</small></span>
                 <span className="flex flex-wrap items-center justify-end gap-2">
                   <span>{row.otHours} h overtime{row.arrivalTime ? ` · Arrived ${row.arrivalTime}` : ''}{row.departureTime ? ` · Left ${row.departureTime}` : ''}</span>
                   {row.employeeConfirmedAt

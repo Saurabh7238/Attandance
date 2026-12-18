@@ -7,6 +7,7 @@ import { Employee, AuditLog, Setting } from '@/lib/models';
 import { companies, companyName, companySettingKey, isCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { capitalizeWords } from '@/lib/text-format';
+import { employeeAssignments } from '@/lib/employee-assignments';
 
 const profileDetails = z.object({
   name: z.string().trim().min(1).max(120),
@@ -31,7 +32,7 @@ export async function GET() {
   const settingKeys = [...companies.map(company => companySettingKey('application', company.id)), 'application'];
   const [employee, settings] = await Promise.all([
     Employee.findById(session.user.id)
-      .select('employeeId name mobile email aadhaar bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode designation joiningDate status dailySalaryPaise otRatePaise companyId siteName')
+      .select('employeeId name mobile email aadhaar bankAccountNumber bankAccountHolderName bankName bankBranch ifscCode designation joiningDate status dailySalaryPaise otRatePaise companyId siteName leavingDate assignments')
       .lean() as any,
     Setting.find({ key: { $in: settingKeys } }).select('key value').lean() as any,
   ]);
@@ -69,6 +70,7 @@ export async function GET() {
     ifscCode: employee.ifscCode,
     companyName: currentCompanyName,
     siteName: employee.siteName || '',
+    assignments: employeeAssignments(employee),
     profileComplete: Boolean(
       employee.name
       && employee.mobile

@@ -10,6 +10,7 @@ import { siteBelongsToCompany } from '@/lib/sites';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { TEMPORARY_EMPLOYEE_PASSWORD } from '@/lib/employee-credentials';
 import { capitalizeWords } from '@/lib/text-format';
+import { assignmentOverlaps, employeeAssignments } from '@/lib/employee-assignments';
 
 const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), companyId: z.string().refine(isCompanyId, 'Choose a company'), siteName: z.string().trim().min(1).max(100), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative() });
 export async function GET(req:Request) {
@@ -20,20 +21,60 @@ export async function GET(req:Request) {
   const deletedOnly = search.get('deleted') === '1';
   const companyId = selectedCompanyId(req);
   const siteName = search.get('siteName');
+  const month = search.get('month');
+  if (month && !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
+  const rangeStart = month && /^\d{4}-\d{2}$/.test(month)
+    ? new Date(`${month}-01T00:00:00.000Z`)
+    : new Date();
+  const rangeEnd = month && /^\d{4}-\d{2}$/.test(month)
+    ? new Date(Date.UTC(rangeStart.getUTCFullYear(), rangeStart.getUTCMonth() + 1, 1))
+    : new Date(rangeStart.getTime() + 24 * 60 * 60 * 1000);
   if (search.get('options') === '1') {
-    const employees = await Employee.find({
-      companyId,
+    const candidates = await Employee.find({
       status: 'Active',
       deletedAt: null,
-      ...(siteName ? { siteName } : {}),
-    }).select('employeeId name mobile email designation dailySalaryPaise otRatePaise siteName').sort({ sequence: 1 }).lean();
-    return NextResponse.json(employees);
+    }).select('employeeId name mobile email designation dailySalaryPaise otRatePaise siteName companyId assignments rates joiningDate leavingDate').sort({ sequence: 1 }).lean() as any[];
+    const employees = candidates.filter(employee =>
+      assignmentOverlaps(employee, companyId, rangeStart, rangeEnd)
+      && (!siteName || employeeAssignments(employee).some(assignment =>
+        assignment.companyId === companyId
+        && assignment.siteName === siteName
+        && new Date(assignment.effectiveFrom) < rangeEnd
+        && (!assignment.effectiveTo || new Date(assignment.effectiveTo) >= rangeStart),
+      )),
+    );
+    return NextResponse.json(employees.map(employee => {
+      const assignment = employeeAssignments(employee)
+        .filter(item => item.companyId === companyId
+          && (!siteName || item.siteName === siteName)
+          && new Date(item.effectiveFrom) < rangeEnd
+          && (!item.effectiveTo || new Date(item.effectiveTo) >= rangeStart))
+        .sort((left, right) => new Date(right.effectiveFrom).getTime() - new Date(left.effectiveFrom).getTime())[0];
+      const rates = (employee.rates || [])
+        .filter((rate: any) => (!rate.companyId || rate.companyId === companyId) && new Date(rate.effectiveFrom) < rangeEnd)
+        .sort((left: any, right: any) => new Date(right.effectiveFrom).getTime() - new Date(left.effectiveFrom).getTime());
+      const dailySalaryPaise = rates[0]?.dailySalaryPaise ?? employee.dailySalaryPaise;
+      return {
+        ...employee,
+        companyId,
+        siteName: assignment?.siteName || '',
+        dailySalaryPaise,
+        otRatePaise: Math.round(dailySalaryPaise / 8),
+      };
+    }));
   }
-  const employees = await Employee.find({
+  const candidates = await Employee.find({
     ...(deletedOnly ? { deletedAt: { $ne: null } } : { deletedAt: null }),
-    ...(activeOnly ? { status: 'Active', companyId } : { $or: [{ companyId }, { companyId: null }] }),
-    ...(siteName ? { siteName } : {}),
-  }).select('-passwordHash').sort({ sequence: 1 }).lean();
+    ...(activeOnly ? { status: 'Active' } : {}),
+  }).select('-passwordHash').sort({ sequence: 1 }).lean() as any[];
+  const employees = candidates.filter(employee =>
+    assignmentOverlaps(employee, companyId, rangeStart, rangeEnd)
+    || (!employee.assignments?.length && (employee.companyId === companyId || !employee.companyId)),
+  ).filter(employee =>
+    !siteName || employeeAssignments(employee).some(assignment =>
+      assignment.companyId === companyId && assignment.siteName === siteName,
+    ),
+  );
   return NextResponse.json(employees);
 }
 export async function POST(req: Request) {
@@ -48,7 +89,16 @@ export async function POST(req: Request) {
   const password = TEMPORARY_EMPLOYEE_PASSWORD;
   const { name, mobile, joiningDate, dailySalaryPaise } = parsed.data;
   const otRatePaise = Math.round(dailySalaryPaise / 8);
-  const employee = await Employee.create({ ...parsed.data, otRatePaise, email: parsed.data.email || undefined, sequence, employeeId: `EMP-${sequence}`, passwordHash: await bcrypt.hash(password, 12), rates: [{ dailySalaryPaise, otRatePaise, effectiveFrom: joiningDate }] });
+  const employee = await Employee.create({
+    ...parsed.data,
+    otRatePaise,
+    email: parsed.data.email || undefined,
+    sequence,
+    employeeId: `EMP-${sequence}`,
+    passwordHash: await bcrypt.hash(password, 12),
+    assignments: [{ companyId: parsed.data.companyId, siteName: parsed.data.siteName, effectiveFrom: joiningDate }],
+    rates: [{ companyId: parsed.data.companyId, dailySalaryPaise, otRatePaise, effectiveFrom: joiningDate }],
+  });
   await AuditLog.create({ actor: session.user.email || session.user.id, action: 'employee.create', entity: 'Employee', entityId: String(employee._id), companyId: employee.companyId });
   invalidateReportCache();
   return NextResponse.json({ employee: { employeeId: employee.employeeId, name, mobile, joiningDate, status: employee.status, companyId: employee.companyId }, credentials: { employeeId: employee.employeeId, password } }, { status: 201 });
@@ -78,6 +128,9 @@ export async function PATCH(req:Request){
   const session=await auth();if(session?.user?.role!=='admin')return NextResponse.json({error:'Unauthorized'},{status:401});
   const parsed=updateForm.safeParse(await req.json());if(!parsed.success)return NextResponse.json({error:'Invalid employee update',details:parsed.error.flatten()},{status:400});
   await connectDB();const {employeeId,...changes}=parsed.data;const employee=await Employee.findOne({employeeId,deletedAt:null});if(!employee)return NextResponse.json({error:'Employee not found'},{status:404});
+  if ((changes.companyId && changes.companyId !== employee.companyId) || (changes.siteName && changes.siteName !== employee.siteName)) {
+    return NextResponse.json({ error: 'Use Transfer employee to change company or site so history and payroll remain correct.' }, { status: 409 });
+  }
   const targetCompanyId = changes.companyId || employee.companyId;
   if (changes.companyId && changes.companyId !== employee.companyId && !changes.siteName) return NextResponse.json({ error: 'Choose a site when changing the employee company' }, { status: 400 });
   if (changes.siteName && (!isCompanyId(targetCompanyId) || !await siteBelongsToCompany(targetCompanyId, changes.siteName))) return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });

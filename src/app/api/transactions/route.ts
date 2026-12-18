@@ -5,6 +5,7 @@ import { connectDB } from '@/lib/db';
 import { Employee, Payroll, SalaryTransaction, AuditLog } from '@/lib/models';
 import { selectedCompanyId } from '@/lib/companies';
 import { invalidateReportCache } from '@/lib/report-cache';
+import { assignmentForDate, assignmentOverlaps, transactionBelongsToCompany } from '@/lib/employee-assignments';
 
 const input = z.object({
   employeeId: z.string().min(1), month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -18,8 +19,22 @@ export async function GET(req: Request) {
   const month = new URL(req.url).searchParams.get('month');
   if (!month || !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
   await connectDB();
-  const companyEmployees = await Employee.find({ companyId: selectedCompanyId(req) }).select('_id').lean();
-  const rows = await SalaryTransaction.find({ month, employee: { $in: companyEmployees.map(employee => employee._id) } }).populate('employee','employeeId name').sort({ createdAt: -1 }).lean();
+  const companyId = selectedCompanyId(req);
+  const [year, selectedMonth] = month.split('-').map(Number);
+  const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
+  const end = new Date(Date.UTC(year, selectedMonth, 1));
+  const candidates: any[] = await Employee.find({ status: 'Active', deletedAt: null })
+    .select('_id employeeId name companyId siteName joiningDate leavingDate assignments')
+    .lean();
+  const companyEmployees = candidates.filter(employee => assignmentOverlaps(employee, companyId, start, end));
+  const employeeById = new Map(companyEmployees.map(employee => [String(employee._id), employee]));
+  const allRows = await SalaryTransaction.find({ month, employee: { $in: companyEmployees.map(employee => employee._id) } })
+    .populate('employee','employeeId name')
+    .sort({ createdAt: -1 })
+    .lean();
+  const rows = allRows.filter((transaction: any) =>
+    transactionBelongsToCompany(employeeById.get(String(transaction.employee?._id || transaction.employee)), transaction, companyId),
+  );
   return NextResponse.json(rows);
 }
 
@@ -35,18 +50,30 @@ export async function POST(req: Request) {
   if (transactionMonth !== parsed.data.month) {
     return NextResponse.json({ error: 'Transaction date must be in the selected payroll month.' }, { status: 400 });
   }
-  const employee = await Employee.findOne({ employeeId: parsed.data.employeeId, companyId, deletedAt: null });
+  const employee: any = await Employee.findOne({
+    employeeId: parsed.data.employeeId,
+    deletedAt: null,
+    $or: [{ companyId }, { 'assignments.companyId': companyId }],
+  });
   if (!employee) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
-  const payroll = await Payroll.findOne({ employee: employee._id, month: parsed.data.month });
+  const assignment = assignmentForDate(employee, transactionDate);
+  if (!assignment || assignment.companyId !== companyId) {
+    return NextResponse.json({ error: 'Transaction date is outside this company assignment.' }, { status: 400 });
+  }
+  const payroll = await Payroll.findOne({
+    employee: employee._id,
+    month: parsed.data.month,
+    $or: [{ companyId }, { companyId: { $exists: false } }],
+  });
   if (parsed.data.kind === 'Payment' && (!payroll || !payroll.finalizedAt)) return NextResponse.json({ error: 'Finalize payroll before recording a payment' }, { status: 409 });
   if (payroll?.finalizedAt && parsed.data.kind !== 'Payment') return NextResponse.json({ error: 'Reopen finalized payroll before changing salary adjustments' }, { status: 409 });
   if (parsed.data.kind === 'Payment' && payroll) {
-    const prior = await SalaryTransaction.aggregate([{ $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment' } }, { $group: { _id: null, total: { $sum: '$amountPaise' } } }]);
+    const prior = await SalaryTransaction.aggregate([{ $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment', $or: [{ companyId }, { companyId: { $exists: false } }] } }, { $group: { _id: null, total: { $sum: '$amountPaise' } } }]);
     if ((prior[0]?.total || 0) + parsed.data.amountPaise > payroll.totalPaise) return NextResponse.json({ error: 'Payment exceeds the finalized payroll balance' }, { status: 400 });
   }
-  const transaction = await SalaryTransaction.create({ ...parsed.data, date: transactionDate, employee: employee._id, createdBy: session.user.email || session.user.id });
+  const transaction = await SalaryTransaction.create({ ...parsed.data, date: transactionDate, employee: employee._id, companyId, createdBy: session.user.email || session.user.id });
   if (parsed.data.kind === 'Payment' && payroll) {
-    const paid = await SalaryTransaction.aggregate([{ $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment' } }, { $group: { _id: null, total: { $sum: '$amountPaise' } } }]);
+    const paid = await SalaryTransaction.aggregate([{ $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment', $or: [{ companyId }, { companyId: { $exists: false } }] } }, { $group: { _id: null, total: { $sum: '$amountPaise' } } }]);
     payroll.status = paid[0]?.total >= payroll.totalPaise ? 'Paid' : 'Partially Paid';
     await payroll.save();
   }

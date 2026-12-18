@@ -22,7 +22,10 @@ Import this project into Vercel and configure `MONGODB_URI`, `AUTH_SECRET`, `APP
 - Employee attendance/report queries derive the employee Mongo ID from the signed-in token; request parameters cannot select another employee. Employee responses omit salary, rates, payroll, and payment data.
 - Password hashes use bcrypt with a cost of 12. Login failures are throttled per login/IP pair.
 - Attendance has a unique employee/date index. Missing records remain missing until an admin explicitly saves a status.
-- Money is stored in integer paise. Salary rates are effective dated; finalized payroll stores its own calculation and rate snapshot. Reopening requires a reason and creates an audit event.
+- Employees keep one ID and login across dated company/site assignments. Admins transfer an employee from the employee edit dialog with a new company, site, effective date, and daily salary; attendance before the date remains with the old assignment, while attendance from that date uses the new assignment. Transfers are blocked when attendance already exists on/after the transfer date or payroll is finalized for the transfer month or later.
+- Money is stored in integer paise. Salary rates are effective dated and company-specific; payroll, advances, and payments are separated by employee, company, and month. Finalized payroll stores its own calculation and rate snapshot. Reopening requires a reason and creates an audit event.
+- Employee attendance uses one login and calendar. Each saved day shows its company/site, with a company filter when the employee has multiple assignments. A calendar day can only be recorded once per employee.
+- The first database connection removes the legacy unique payroll index on employee/month and installs the company-aware index. Back up the production database before deploying this schema change.
 - Backup exports use AES-256-GCM with a passphrase-derived key. The app cannot recover a lost passphrase. Restore requires the explicit phrase `RESTORE WORKFORCE DATA` and runs in a MongoDB transaction; administrator accounts are retained.
 
 ## Commands

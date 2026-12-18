@@ -13,7 +13,7 @@ export default function PayrollPage(){
  const filteredEmployees=employees.filter(employee=>`${employee.employeeId} ${employee.name}`.toLowerCase().includes(employeeSearch.trim().toLowerCase()));
  async function load(){setLoading(true);try{const r=await fetch(`/api/payroll?month=${month}`);if(r.ok)setRows(await r.json());else notify('Sign in as an administrator to review payroll.','error')}catch{notify('Could not reach the server. Payroll was not loaded.','error')}finally{setLoading(false)}}
  useEffect(()=>{load()},[month]);
- useEffect(()=>{fetch('/api/employees?options=1').then(async response=>{if(!response.ok)throw new Error('Employees could not be loaded.');return response.json()}).then(data=>setEmployees(data)).catch(()=>notify('Could not load the employee list.','error'))},[]);
+ useEffect(()=>{fetch(`/api/employees?options=1&month=${month}`).then(async response=>{if(!response.ok)throw new Error('Employees could not be loaded.');return response.json()}).then(data=>setEmployees(data)).catch(()=>notify('Could not load the employee list.','error'))},[month]);
  useEffect(()=>{fetch('/api/sites').then(async response=>{if(!response.ok)throw new Error('Sites could not be loaded.');return response.json()}).then(data=>setSites(data.sites)).catch(()=>notify('Could not load site options for payroll exports.','error'))},[]);
  async function calculate(employeeId:string,finalize:boolean){
   setBusyEmployee(employeeId);

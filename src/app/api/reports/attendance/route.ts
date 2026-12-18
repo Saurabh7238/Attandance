@@ -8,6 +8,7 @@ import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 import { getAttendanceStatusCode } from '@/lib/attendance-status';
+import { assignmentForDate, assignmentOverlaps, attendanceBelongsToCompany, employeeAssignments } from '@/lib/employee-assignments';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -37,7 +38,8 @@ export async function GET(req: Request) {
     if (siteName && !await siteBelongsToCompany(companyId, siteName)) {
       return NextResponse.json({ error: 'Choose a site belonging to the selected company' }, { status: 400 });
     }
-    const companyEmployees = await Employee.find({ companyId }).select('_id siteName employeeId name').lean() as any[];
+    const allEmployees = await Employee.find().select('_id siteName employeeId name companyId joiningDate leavingDate assignments').lean() as any[];
+    const companyEmployees = allEmployees.filter(employee => assignmentOverlaps(employee, companyId, start, end));
     employees = companyEmployees;
     const employeeId = url.searchParams.get('employeeId');
     if (employeeId) {
@@ -45,22 +47,39 @@ export async function GET(req: Request) {
       if (!employee) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
       employees = [employee];
       filter.employee = employee._id;
-      if (siteName) filter.$or = [{ siteName }, { siteName: { $exists: false }, employee: employee.siteName === siteName ? employee._id : null }];
     } else {
       filter.employee = { $in: companyEmployees.map(employee => employee._id) };
-      if (siteName) {
-        const legacyIds = companyEmployees.filter(employee => employee.siteName === siteName).map(employee => employee._id);
-        filter.$or = [{ siteName }, { siteName: { $exists: false }, employee: { $in: legacyIds } }];
-      }
     }
   }
 
-  const attendanceRows = await Attendance.find(filter).sort({ date: 1 }).lean() as any[];
-  if (siteName && session.user.role === 'admin') {
-    const employeesWithSiteRecords = new Set(attendanceRows.map(row => String(row.employee)));
-    employees = employees.filter(employee => employee.siteName === siteName || employeesWithSiteRecords.has(String(employee._id)));
+  let attendanceRows = await Attendance.find(filter).sort({ date: 1 }).lean() as any[];
+  if (session.user.role === 'admin') {
+    const employeeById = new Map(employees.map(employee => [String(employee._id), employee]));
+    attendanceRows = attendanceRows.filter(row => {
+      const employee = employeeById.get(String(row.employee));
+      return attendanceBelongsToCompany(employee, row, selectedCompanyId(req))
+        && (!siteName || (row.siteName || assignmentForDate(employee, row.date)?.siteName) === siteName);
+    });
   }
-  const { daysInMonth, rows } = buildAttendanceCalendar(employees, attendanceRows, month);
+  if (siteName && session.user.role === 'admin') {
+    employees = employees.filter(employee => employeeAssignments(employee).some(assignment =>
+      assignment.companyId === selectedCompanyId(req)
+      && assignment.siteName === siteName
+      && new Date(assignment.effectiveFrom) < end
+      && (!assignment.effectiveTo || new Date(assignment.effectiveTo) >= start),
+    ));
+  }
+  const reportEmployees = session.user.role === 'admin'
+    ? employees.map(employee => ({
+      ...employee,
+      siteName: siteName || employeeAssignments(employee)
+        .filter(assignment => assignment.companyId === selectedCompanyId(req)
+          && new Date(assignment.effectiveFrom) < end
+          && (!assignment.effectiveTo || new Date(assignment.effectiveTo) >= start))
+        .sort((left, right) => new Date(right.effectiveFrom).getTime() - new Date(left.effectiveFrom).getTime())[0]?.siteName || '',
+    }))
+    : employees;
+  const { daysInMonth, rows } = buildAttendanceCalendar(reportEmployees, attendanceRows, month);
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Attendance');
   sheet.columns = [

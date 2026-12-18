@@ -17,6 +17,20 @@ describe('monthly payroll calculation',()=>{
     assert.equal(unpaid.basicPaise,50000);assert.equal(paid.basicPaise,110000);
     assert.equal(unpaid.otPaise,20000);
   });
+  it('uses company-specific salary rates for a transfer month',()=>{
+    const dated={...employee,rates:[
+      {companyId:'shree-engineering',dailySalaryPaise:50000,otRatePaise:6250,effectiveFrom:new Date('2025-01-01')},
+      {companyId:'green-flow-engineers',dailySalaryPaise:70000,otRatePaise:8750,effectiveFrom:new Date('2025-02-16')},
+    ]};
+    const rows=[
+      {date:new Date('2025-02-15'),status:'Present',otHours:0},
+      {date:new Date('2025-02-16'),status:'Present',otHours:0},
+    ];
+    const shree=calculatePayroll(dated,[rows[0]],{},[],'shree-engineering');
+    const greenFlow=calculatePayroll(dated,[rows[1]],{},[],'green-flow-engineers');
+    assert.equal(shree.basicPaise,50000);
+    assert.equal(greenFlow.basicPaise,70000);
+  });
   it('subtracts advances and deductions, and adds bonus',()=>{
     const result=calculatePayroll(employee,[{date:new Date('2025-02-01'),status:'Present',otHours:0}],{},[{kind:'Bonus',amountPaise:5000},{kind:'Advance',amountPaise:2000},{kind:'Deduction',amountPaise:1000}]);
     assert.equal(result.totalPaise,52000);
