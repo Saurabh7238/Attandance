@@ -9,7 +9,7 @@ import { companies } from '@/lib/companies';
 type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null; companyId?: string | null; siteName?: string };
 type Profile = { employeeId?: string; name?: string; assignments?: { companyId: string; siteName: string; effectiveFrom: string; effectiveTo?: string | null }[] } | null;
 type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
-type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; status: string };
+type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; reason: string; status: string; reviewNote?: string };
 type RequestDraft = { date: string; requestedStatus: RequestStatus; reason: string };
 
 const monthNow = () => {
@@ -273,7 +273,11 @@ export default function MyAttendance() {
             <h2 className="section-title">My requests</h2>
             {requests.slice(0, 5).map(item => (
               <div className="row" key={item._id}>
-                <span>{new Date(item.date).toLocaleDateString()} · {item.currentStatus} → {item.requestedStatus}</span>
+                <span className="grid gap-1">
+                  <span>{new Date(item.date).toLocaleDateString()} · {item.currentStatus} → {item.requestedStatus}</span>
+                  <small className="eyebrow">Your reason: {item.reason}</small>
+                  {item.reviewNote && <small className="eyebrow">Admin note: {item.reviewNote}</small>}
+                </span>
                 <span className="badge">{item.status}</span>
               </div>
             ))}

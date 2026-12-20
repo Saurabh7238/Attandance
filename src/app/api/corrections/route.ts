@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   const employee = await Employee.findById(session.user.id).select('_id');
   if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   return NextResponse.json(await CorrectionRequest.find({ employee: employee._id })
-    .select('-reviewedBy -reviewNote')
+    .select('-reviewedBy')
     .sort({ createdAt: -1 })
     .lean());
 }

@@ -257,12 +257,13 @@ export default function AttendancePage() {
           <div className="card">
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>EMPLOYEE</th><th>STATUS</th><th>EMPLOYEE CONFIRMATION</th><th>ARRIVAL</th><th>DEPARTURE</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
+                <thead><tr><th>DATE</th><th>EMPLOYEE</th><th>STATUS</th><th>EMPLOYEE CONFIRMATION</th><th>ARRIVAL</th><th>DEPARTURE</th><th>OT HOURS</th><th>REMARKS</th></tr></thead>
                 <tbody>
                   {visible.map(employee => {
                     const row = rows[employee.employeeId];
                     return (
                       <tr key={employee.employeeId}>
+                        <td>{date}</td>
                         <td><b>{employee.name}</b><br /><span className="eyebrow">{employee.employeeId}</span></td>
                         <td><select className="input" disabled={isLoading || isSaving} value={row?.status || 'Not Marked'} onChange={event => change(employee.employeeId, 'status', event.target.value)}>{['Not Marked', 'Present', 'Absent', 'Half Day', 'Leave', 'Weekly Off', 'Holiday'].map(status => <option key={status}>{status}</option>)}</select></td>
                         <td>{row?.employeeConfirmedAt ? <span className="badge green">Confirmed</span> : <span className="badge amber">Waiting</span>}</td>
