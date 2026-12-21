@@ -21,6 +21,7 @@ export default function Reports() {
   const [sites, setSites] = useState<string[]>([]);
   const [trend, setTrend] = useState<TrendRow[]>([]);
   const [loadingTrend, setLoadingTrend] = useState(true);
+  const [downloading, setDownloading] = useState<string | null>(null);
   const employee = employeeId ? `&employeeId=${encodeURIComponent(employeeId)}` : '';
 
   useEffect(() => {
@@ -61,6 +62,35 @@ export default function Reports() {
     ['Payroll PDF', `/api/reports/pdf?kind=payroll&month=${month}${site}`],
   ];
 
+  async function downloadReport(name: string, url: string) {
+    if (downloading) return;
+    setDownloading(name);
+    try {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || `${name} could not be downloaded.`);
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get('Content-Disposition') || '';
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+        || `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${blob.type.includes('pdf') ? 'pdf' : 'xlsx'}`;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : `${name} could not be downloaded.`, 'error');
+    } finally {
+      setDownloading(null);
+    }
+  }
+
   return (
     <main className="content">
       <PageNavigation role="admin" active="/reports" />
@@ -85,7 +115,17 @@ export default function Reports() {
             <h2 className="section-title">{name}</h2>
             <div className="action-list">
               <a className="button secondary" href={`${url}${url.includes('?') ? '&' : '?'}preview=1`} target="_blank" rel="noopener noreferrer">Preview</a>
-              <a className="button" href={url}>Download</a>
+              <button
+                className="button"
+                type="button"
+                disabled={downloading !== null}
+                aria-busy={downloading === name}
+                onClick={() => void downloadReport(name, url)}
+              >
+                {downloading === name
+                  ? <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />Preparing…</span>
+                  : 'Download'}
+              </button>
             </div>
           </article>
         ))}
