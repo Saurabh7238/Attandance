@@ -36,10 +36,27 @@ export async function GET(req: Request) {
   }
   const employee = await Employee.findById(session.user.id).select('_id');
   if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  return NextResponse.json(await CorrectionRequest.find({ employee: employee._id })
+  const requests: any[] = await CorrectionRequest.find({ employee: employee._id })
     .select('-reviewedBy')
     .sort({ createdAt: -1 })
-    .lean());
+    .lean();
+  const attendance = requests.length
+    ? await Attendance.find({
+      employee: employee._id,
+      date: { $in: requests.map(request => request.date) },
+    }).select('date status otHours').lean()
+    : [];
+  const attendanceByDate = new Map(attendance.map((record: any) => [
+    new Date(record.date).toISOString().slice(0, 10),
+    record,
+  ]));
+  return NextResponse.json(requests.map(request => {
+    const record = attendanceByDate.get(new Date(request.date).toISOString().slice(0, 10));
+    return {
+      ...request,
+      ...(record ? { resultingStatus: record.status, resultingOtHours: record.otHours || 0 } : {}),
+    };
+  }));
 }
 
 export async function POST(req: Request) {

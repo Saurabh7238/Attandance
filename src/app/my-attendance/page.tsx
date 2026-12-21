@@ -9,7 +9,7 @@ import { companies } from '@/lib/companies';
 type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null; companyId?: string | null; siteName?: string };
 type Profile = { employeeId?: string; name?: string; assignments?: { companyId: string; siteName: string; effectiveFrom: string; effectiveTo?: string | null }[] } | null;
 type RequestStatus = 'Present' | 'Absent' | 'Half Day' | 'Leave' | 'Weekly Off' | 'Holiday';
-type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; reason: string; status: string; reviewNote?: string };
+type CorrectionRequest = { _id: string; date: string; currentStatus: string; requestedStatus: string; reason: string; status: string; reviewNote?: string; resultingStatus?: string; resultingOtHours?: number };
 type RequestDraft = { date: string; requestedStatus: RequestStatus; reason: string };
 
 const monthNow = () => {
@@ -27,31 +27,55 @@ export default function MyAttendance() {
   const [profile, setProfile] = useState<Profile>(null);
   const [companyFilter, setCompanyFilter] = useState('all');
   const [requests, setRequests] = useState<CorrectionRequest[]>([]);
+  const [requestError, setRequestError] = useState('');
   const [form, setForm] = useState(false);
   const [confirmingDate, setConfirmingDate] = useState('');
   const [request, setRequest] = useState<RequestDraft>({ date: '', requestedStatus: 'Present', reason: '' });
 
   useEffect(() => {
     let active = true;
-    setAttendanceLoading(true);
-    setAttendanceError('');
-    fetch(`/api/attendance?month=${month}`, { cache: 'no-store' })
-      .then(response => {
+    const loadAttendance = async (initial = false) => {
+      if (initial) setAttendanceLoading(true);
+      try {
+        const response = await fetch(`/api/attendance?month=${month}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('Attendance could not be loaded.');
-        return response.json();
-      })
-      .then((data: RecordRow[]) => {
-        if (active) setRows(data);
-      })
-      .catch(() => {
+        const data: RecordRow[] = await response.json();
+        if (active) {
+          setRows(data);
+          setAttendanceError('');
+        }
+      } catch {
         if (active) setAttendanceError('Attendance could not be loaded. Please try again.');
-      })
-      .finally(() => {
-        if (active) setAttendanceLoading(false);
-      });
+      } finally {
+        if (active && initial) setAttendanceLoading(false);
+      }
+    };
+    const loadRequests = async () => {
+      try {
+        const response = await fetch('/api/corrections', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Requests could not be loaded.');
+        const data: CorrectionRequest[] = await response.json();
+        if (active) {
+          setRequests(data);
+          setRequestError('');
+        }
+      } catch {
+        if (active) setRequestError('Your requests could not be loaded. Please try again.');
+      }
+    };
+    void loadAttendance(true);
+    void loadRequests();
     fetch('/api/profile').then(response => response.ok ? response.json() : null).then(setProfile);
-    fetch('/api/corrections').then(response => response.ok ? response.json() : []).then(setRequests);
-    return () => { active = false; };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadAttendance();
+        void loadRequests();
+      }
+    }, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [month]);
 
   useEffect(() => {
@@ -180,6 +204,7 @@ export default function MyAttendance() {
             <button type="button" className="button" aria-expanded={form} aria-controls="leave-request" onClick={() => openRequest()}>
               {form ? 'Request form opened' : 'Request leave or attendance change'}
             </button>
+            <span className="eyebrow">Attendance and request decisions refresh every 15 seconds.</span>
           </div>
 
           <div className="grid cards">
@@ -271,12 +296,16 @@ export default function MyAttendance() {
 
           <section className="card" style={{ marginTop: 18 }}>
             <h2 className="section-title">My requests</h2>
+            {requestError && <p role="alert" className="notice">{requestError}</p>}
             {requests.slice(0, 5).map(item => (
               <div className="row" key={item._id}>
                 <span className="grid gap-1">
                   <span>{new Date(item.date).toLocaleDateString()} · {item.currentStatus} → {item.requestedStatus}</span>
                   <small className="eyebrow">Your reason: {item.reason}</small>
                   {item.reviewNote && <small className="eyebrow">Admin note: {item.reviewNote}</small>}
+                  {item.status === 'Approved' && item.resultingStatus && (
+                    <small className="eyebrow">Applied: {item.resultingStatus} · {item.resultingOtHours ?? 0} h overtime</small>
+                  )}
                 </span>
                 <span className="badge">{item.status}</span>
               </div>
