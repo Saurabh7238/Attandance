@@ -207,7 +207,13 @@ export default function Corrections() {
                     <div className="grid min-w-0 gap-1">
                       <div className="flex items-start justify-between gap-3">
                         <strong className="min-w-0">{row.employee?.name || 'Employee'} ({row.employee?.employeeId || '—'})</strong>
-                        <span className="badge shrink-0">{row.status}</span>
+                        <span className={`badge shrink-0 ${
+                          row.status === 'Approved'
+                            ? '!bg-green-100 !text-green-700'
+                            : row.status === 'Rejected'
+                              ? '!bg-red-100 !text-red-700'
+                              : '!bg-amber-100 !text-amber-700'
+                        }`}>{row.status}</span>
                       </div>
                       <span className="text-sm text-slate-600">{company} · {row.employee?.siteName || 'Unassigned site'}</span>
                       <span className="text-sm">{row.currentStatus} → <b>{row.requestedStatus}</b></span>
