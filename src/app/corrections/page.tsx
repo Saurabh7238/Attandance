@@ -203,19 +203,21 @@ export default function Corrections() {
               const company = companies.find(item => item.id === companyId)?.name || 'Unassigned';
               return (
                 <article className="rounded-xl border border-slate-100 p-4" key={row._id}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="grid gap-1">
+                  <div className="grid gap-3">
+                    <div className="grid min-w-0 gap-1">
                       <strong>{row.employee?.name || 'Employee'} ({row.employee?.employeeId || '—'})</strong>
                       <span className="text-sm text-slate-600">{company} · {row.employee?.siteName || 'Unassigned site'}</span>
                       <span className="text-sm">{row.currentStatus} → <b>{row.requestedStatus}</b></span>
                       <span className="text-sm text-slate-600">Reason: {row.reason}</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="badge">{row.status}</span>
-                      {row.status === 'Pending' && <>
-                        <button className="button" onClick={() => void decide(row._id, 'Approved')}>Approve</button>
-                        <button className="button secondary" onClick={() => void decide(row._id, 'Rejected')}>Reject</button>
-                      </>}
+                      {row.status === 'Pending' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button className="button" onClick={() => void decide(row._id, 'Approved')}>Approve</button>
+                          <button className="button secondary" onClick={() => void decide(row._id, 'Rejected')}>Reject</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </article>
