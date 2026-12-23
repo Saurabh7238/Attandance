@@ -81,3 +81,95 @@ export async function POST(req: Request) {
   invalidateReportCache();
   return NextResponse.json({ created: true, id: String(transaction._id) }, { status: 201 });
 }
+
+export async function PATCH(req: Request) {
+  const session = await auth();
+  if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = z.object({
+    id: z.string().min(1),
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    amountPaise: z.number().int().positive(),
+    date: z.coerce.date(),
+    method: z.string().max(40).optional(),
+    remarks: z.string().max(500).optional(),
+  }).safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid transaction', details: parsed.error.flatten() }, { status: 400 });
+
+  const companyId = selectedCompanyId(req);
+  await connectDB();
+  const transaction: any = await SalaryTransaction.findOne({
+    _id: parsed.data.id,
+    companyId,
+  });
+  if (!transaction) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
+  if (transaction.month !== parsed.data.month) {
+    return NextResponse.json({ error: 'Transaction month cannot be changed.' }, { status: 400 });
+  }
+
+  const transactionMonth = `${parsed.data.date.getUTCFullYear()}-${String(parsed.data.date.getUTCMonth() + 1).padStart(2, '0')}`;
+  if (transactionMonth !== parsed.data.month) {
+    return NextResponse.json({ error: 'Transaction date must be in the selected payroll month.' }, { status: 400 });
+  }
+
+  const employee: any = await Employee.findById(transaction.employee).lean();
+  if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+  const assignment = assignmentForDate(employee, parsed.data.date);
+  if (!assignment || assignment.companyId !== companyId) {
+    return NextResponse.json({ error: 'Transaction date is outside this company assignment.' }, { status: 400 });
+  }
+
+  const payroll: any = await Payroll.findOne({
+    employee: employee._id,
+    month: parsed.data.month,
+    $or: [{ companyId }, { companyId: { $exists: false } }],
+  });
+  if (transaction.kind === 'Payment' && (!payroll || !payroll.finalizedAt)) {
+    return NextResponse.json({ error: 'Finalize payroll before editing a payment' }, { status: 409 });
+  }
+  if (payroll?.finalizedAt && transaction.kind !== 'Payment') {
+    return NextResponse.json({ error: 'Reopen finalized payroll before editing salary adjustments' }, { status: 409 });
+  }
+  if (transaction.kind === 'Payment' && payroll) {
+    const prior = await SalaryTransaction.aggregate([
+      {
+        $match: {
+          employee: employee._id,
+          month: parsed.data.month,
+          kind: 'Payment',
+          companyId,
+          _id: { $ne: transaction._id },
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$amountPaise' } } },
+    ]);
+    if ((prior[0]?.total || 0) + parsed.data.amountPaise > payroll.totalPaise) {
+      return NextResponse.json({ error: 'Payment exceeds the finalized payroll balance' }, { status: 400 });
+    }
+  }
+
+  transaction.date = parsed.data.date;
+  transaction.amountPaise = parsed.data.amountPaise;
+  transaction.method = parsed.data.method || '';
+  transaction.remarks = parsed.data.remarks || '';
+  await transaction.save();
+
+  if (transaction.kind === 'Payment' && payroll) {
+    const paid = await SalaryTransaction.aggregate([
+      { $match: { employee: employee._id, month: parsed.data.month, kind: 'Payment', companyId } },
+      { $group: { _id: null, total: { $sum: '$amountPaise' } } },
+    ]);
+    payroll.status = paid[0]?.total >= payroll.totalPaise ? 'Paid' : 'Partially Paid';
+    await payroll.save();
+  }
+
+  await AuditLog.create({
+    actor: session.user.email || session.user.id,
+    action: 'salary-transaction.update',
+    entity: 'SalaryTransaction',
+    entityId: String(transaction._id),
+    companyId,
+    changes: parsed.data,
+  });
+  invalidateReportCache();
+  return NextResponse.json({ updated: true });
+}
