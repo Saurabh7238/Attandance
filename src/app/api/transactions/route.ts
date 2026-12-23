@@ -99,7 +99,7 @@ export async function PATCH(req: Request) {
   await connectDB();
   const transaction: any = await SalaryTransaction.findOne({
     _id: parsed.data.id,
-    companyId,
+    $or: [{ companyId }, { companyId: { $exists: false } }],
   });
   if (!transaction) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
   if (transaction.month !== parsed.data.month) {
@@ -172,4 +172,66 @@ export async function PATCH(req: Request) {
   });
   invalidateReportCache();
   return NextResponse.json({ updated: true });
+}
+
+export async function DELETE(req: Request) {
+  const session = await auth();
+  if (session?.user?.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = z.object({
+    id: z.string().min(1),
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+  }).safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid transaction', details: parsed.error.flatten() }, { status: 400 });
+
+  const companyId = selectedCompanyId(req);
+  await connectDB();
+  const transaction: any = await SalaryTransaction.findOne({
+    _id: parsed.data.id,
+    month: parsed.data.month,
+    $or: [{ companyId }, { companyId: { $exists: false } }],
+  });
+  if (!transaction) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
+
+  const payroll: any = await Payroll.findOne({
+    employee: transaction.employee,
+    month: parsed.data.month,
+    $or: [{ companyId }, { companyId: { $exists: false } }],
+  });
+  if (transaction.kind === 'Payment') {
+    if (!payroll || !payroll.finalizedAt) {
+      return NextResponse.json({ error: 'Finalize payroll before deleting a payment' }, { status: 409 });
+    }
+  } else if (payroll?.finalizedAt) {
+    return NextResponse.json({ error: 'Reopen finalized payroll before deleting salary adjustments' }, { status: 409 });
+  }
+
+  await SalaryTransaction.deleteOne({ _id: transaction._id });
+
+  if (transaction.kind === 'Payment' && payroll) {
+    const paid = await SalaryTransaction.aggregate([
+      { $match: { employee: transaction.employee, month: parsed.data.month, kind: 'Payment', companyId } },
+      { $group: { _id: null, total: { $sum: '$amountPaise' } } },
+    ]);
+    const paidTotal = paid[0]?.total || 0;
+    payroll.status = paidTotal >= payroll.totalPaise ? 'Paid' : paidTotal > 0 ? 'Partially Paid' : 'Pending';
+    await payroll.save();
+  }
+
+  await AuditLog.create({
+    actor: session.user.email || session.user.id,
+    action: 'salary-transaction.delete',
+    entity: 'SalaryTransaction',
+    entityId: String(transaction._id),
+    companyId,
+    changes: {
+      month: parsed.data.month,
+      kind: transaction.kind,
+      amountPaise: transaction.amountPaise,
+      date: transaction.date,
+      method: transaction.method,
+      remarks: transaction.remarks,
+    },
+  });
+  invalidateReportCache();
+  return NextResponse.json({ deleted: true });
 }
