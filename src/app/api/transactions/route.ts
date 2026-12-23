@@ -10,6 +10,7 @@ import { assignmentForDate, assignmentOverlaps, transactionBelongsToCompany } fr
 const input = z.object({
   employeeId: z.string().min(1), month: z.string().regex(/^\d{4}-\d{2}$/),
   kind: z.enum(['Bonus','Advance','Deduction','Payment']), amountPaise: z.number().int().positive(),
+  idempotencyKey: z.string().min(1).max(100).optional(),
   date: z.coerce.date().optional(), method: z.string().max(40).optional(), remarks: z.string().max(500).optional()
 });
 
@@ -56,6 +57,15 @@ export async function POST(req: Request) {
     $or: [{ companyId }, { 'assignments.companyId': companyId }],
   });
   if (!employee) return NextResponse.json({ error: 'Employee not found in the selected company' }, { status: 404 });
+  if (parsed.data.idempotencyKey) {
+    const existing: any = await SalaryTransaction.findOne({
+      idempotencyKey: parsed.data.idempotencyKey,
+      companyId,
+      employee: employee._id,
+      month: parsed.data.month,
+    }).lean();
+    if (existing) return NextResponse.json({ created: true, duplicate: true, id: String(existing._id) }, { status: 200 });
+  }
   const assignment = assignmentForDate(employee, transactionDate);
   if (!assignment || assignment.companyId !== companyId) {
     return NextResponse.json({ error: 'Transaction date is outside this company assignment.' }, { status: 400 });
