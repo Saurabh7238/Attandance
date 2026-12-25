@@ -93,13 +93,18 @@ export function AttendancePushSetup({ compact = false }: { compact?: boolean }) 
   }
 
   if (compact) {
-    if (state === 'checking' || state === 'unsupported' || state === 'not-configured') return null;
     return (
       <div className="flex items-center gap-2">
         {state === 'enabled'
           ? <span className="badge green hidden sm:inline">Notifications on</span>
           : state === 'denied'
             ? <span className="eyebrow hidden sm:inline" title="Allow notifications for Register in browser settings">Notifications blocked</span>
+            : state === 'not-configured'
+              ? <button type="button" className="button secondary" disabled title="The administrator must configure push notification keys before employees can enable notifications.">Setup needed</button>
+              : state === 'unsupported'
+                ? <span className="eyebrow hidden sm:inline" title="This browser does not support push notifications">Notifications unavailable</span>
+                : state === 'checking'
+                  ? <button type="button" className="button secondary" disabled>Checking…</button>
             : <button type="button" className="button secondary" disabled={busy} onClick={() => void enableNotifications()}>
               {busy ? 'Enabling…' : 'Enable notifications'}
             </button>}

@@ -182,11 +182,26 @@ export default function Corrections() {
                 selectedDate === cell.date ? 'border-violet-500 bg-violet-100' : 'border-slate-100 bg-slate-50'
               }`}
               aria-pressed={selectedDate === cell.date}
+              aria-label={requestsByDate.has(cell.date)
+                ? `${cell.date}: ${requestsByDate.get(cell.date)?.map(row => row.status).join(', ')}`
+                : cell.date}
             >
               <span className="block text-sm font-semibold text-slate-800">{cell.day}</span>
-              {(requestsByDate.get(cell.date)?.length || 0) > 0 && (
-                <span className="mt-1 inline-block rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-bold text-pink-800">
-                  {requestsByDate.get(cell.date)?.length} request{requestsByDate.get(cell.date)?.length === 1 ? '' : 's'}
+              {requestsByDate.has(cell.date) && (
+                <span className="mt-1 flex flex-wrap justify-center gap-1">
+                  {(['Pending', 'Approved', 'Rejected'] as const).map(status => {
+                    const count = requestsByDate.get(cell.date)?.filter(row => row.status === status).length || 0;
+                    if (!count) return null;
+                    const color = status === 'Pending'
+                      ? 'bg-amber-100 text-amber-800'
+                      : status === 'Approved'
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-red-100 text-red-800';
+                    const shortStatus = status === 'Pending' ? 'P' : status === 'Approved' ? 'A' : 'R';
+                    return <span key={status} className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${color}`} title={`${count} ${status.toLowerCase()}`}>
+                      {shortStatus} {count}
+                    </span>;
+                  })}
                 </span>
               )}
             </button>

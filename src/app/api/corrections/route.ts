@@ -23,16 +23,28 @@ export async function GET(req: Request) {
       Employee.find({ companyId }).select('_id').lean(),
       Employee.find({ $or: [{ companyId: null }, { companyId: { $exists: false } }] }).select('_id').lean(),
     ]);
-    return NextResponse.json(await CorrectionRequest.find({
+    const requests: any[] = await CorrectionRequest.find({
       $or: [
         { companyId },
         { companyId: { $exists: false }, employee: { $in: employees.map(employee => employee._id) } },
         { companyId: { $exists: false }, employee: { $in: unassignedEmployees.map(employee => employee._id) } },
       ],
     })
-      .populate('employee', 'employeeId name siteName companyId')
+      .populate('employee', 'employeeId name siteName companyId assignments')
       .sort({ createdAt: -1 })
-      .lean());
+      .lean();
+    return NextResponse.json(requests.map(request => {
+      if (!request.employee) return request;
+      const assignment = assignmentForDate(request.employee, request.date);
+      return {
+        ...request,
+        employee: {
+          ...request.employee,
+          siteName: assignment?.siteName || request.employee.siteName,
+          companyId: request.companyId || assignment?.companyId || request.employee.companyId,
+        },
+      };
+    }));
   }
   const employee = await Employee.findById(session.user.id).select('_id');
   if (!employee) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
