@@ -8,6 +8,7 @@ import { selectedCompanyId } from '@/lib/companies';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { assignmentForDate, attendanceBelongsToCompany, employeeAssignments } from '@/lib/employee-assignments';
+import { sendAttendancePushNotifications } from '@/lib/push-notifications';
 
 const item = z.object({ employeeId:z.string().min(1),date:z.coerce.date(),status:z.enum(['Present','Absent','Half Day','Leave','Weekly Off','Holiday','Not Marked']),otHours:z.number().min(0).max(24).optional(),otReason:z.string().trim().max(300).optional(),arrivalTime:z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal('')),departureTime:z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal('')),remarks:z.string().max(500).optional() });
 function day(d:Date){return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));}
@@ -112,14 +113,22 @@ export async function POST(req:Request){
   const byId=new Map(employees.map((e:any)=>[e.employeeId,e]));if(ids.some(id=>!byId.has(id)))return NextResponse.json({error:'One or more employees are not assigned to the selected company and site on this date'},{status:400});
   const previousRows:any[]=parsed.data.length?await Attendance.find({$or:parsed.data.map(row=>({employee:byId.get(row.employeeId)._id,date:day(row.date)}))}).lean():[];
   const previousByKey=new Map(previousRows.map((previous:any)=>[`${String(previous.employee)}:${day(previous.date).toISOString()}`,previous]));
-  const ops=[];const auditItems=[];
+  const ops=[];const auditItems=[];const pushNotifications=[];
   for(const row of parsed.data){const emp:any=byId.get(row.employeeId);const date=day(row.date);const assignment=assignmentForDate(emp,date);if(!assignment||assignment.companyId!==companyId||assignment.siteName!==siteName)return NextResponse.json({error:`${row.employeeId} is not assigned to the selected company and site on ${date.toISOString().slice(0,10)}`},{status:400});if(date<day(new Date(emp.joiningDate))||(emp.leavingDate&&date>day(new Date(emp.leavingDate))))return NextResponse.json({error:`Attendance date is outside employment dates for ${row.employeeId}`},{status:400});if(emp.status!=='Active'&&date>=day(new Date(emp.leavingDate||Date.now())))return NextResponse.json({error:`${row.employeeId} is inactive`},{status:400});
     const previous:any=previousByKey.get(`${String(emp._id)}:${date.toISOString()}`);const otHours=resolveManualOvertimeHours(row.otHours,previous,row.status);
+    if(row.status!=='Not Marked'&&row.status!==previous?.status)pushNotifications.push({employee:String(emp._id),date:date.toISOString().slice(0,10),status:row.status});
     const history=[...(previous?.history||[])];if(previous)history.push({status:previous.status,workplaceHours:previous.workplaceHours,otHours:previous.otHours,changedBy:previous.changedBy,changedAt:previous.updatedAt||previous.createdAt,reason:previous.changeReason||'Updated attendance'});
     ops.push({updateOne:{filter:{employee:emp._id,date},update:{$set:{companyId,siteName,status:row.status,otHours,arrivalTime:row.arrivalTime||null,departureTime:row.departureTime||null,employeeConfirmedAt:null,remarks:row.remarks,changedBy:session.user.email||session.user.id,changeReason:row.otReason,history},$setOnInsert:{employee:emp._id,date}},upsert:true}});auditItems.push({employeeId:row.employeeId,date,siteName,status:row.status,previousStatus:previous?.status,otHours,arrivalTime:row.arrivalTime,departureTime:row.departureTime,reason:row.otReason});
   }
   try{await Attendance.bulkWrite(ops,{ordered:true});}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Unable to save attendance'},{status:400});}
   await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});
   invalidateReportCache();
-  return NextResponse.json({saved:ops.length,confirmed:true});
+  let pushResult={enabled:Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT),sent:0,failed:0,subscriptions:0,requested:pushNotifications.length};
+  try{
+    pushResult=await sendAttendancePushNotifications(pushNotifications);
+  }catch(error){
+    console.error('Attendance saved, but push notifications could not be processed.',error);
+    pushResult={...pushResult,failed:pushNotifications.length};
+  }
+  return NextResponse.json({saved:ops.length,confirmed:true,pushNotifications:pushResult});
 }

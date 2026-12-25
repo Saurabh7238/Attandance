@@ -14,7 +14,7 @@ Requirements: Node.js 20.9 or newer and a MongoDB Atlas replica set cluster (dat
 
 ## Deploying to Vercel
 
-Import this project into Vercel and configure `MONGODB_URI`, `AUTH_SECRET`, `APP_URL`, and (only during owner bootstrap) `SETUP_SECRET` in project environment settings. Keep the Atlas network policy aligned with the Vercel deployment. Do not copy secrets into source code or client-side variables. Configure Atlas automated snapshots and retention in the Atlas project because those controls depend on the selected Atlas plan.
+Import this project into Vercel and configure `MONGODB_URI`, `AUTH_SECRET`, `APP_URL`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in project environment settings. Generate one VAPID key pair with `npx web-push generate-vapid-keys --json`; keep the private key secret and use the same pair across deployments. Set the subject to an owned `mailto:` address or an HTTPS URL. Keep the Atlas network policy aligned with your deployment. Do not copy secrets into source code or client-side variables. Configure Atlas automated snapshots and retention in the Atlas project because those controls depend on the selected Atlas plan.
 
 ## Data and access
 
@@ -25,6 +25,7 @@ Import this project into Vercel and configure `MONGODB_URI`, `AUTH_SECRET`, `APP
 - Employees keep one ID and login across dated company/site assignments. Admins transfer an employee from the employee edit dialog with a new company, site, effective date, and daily salary; attendance before the date remains with the old assignment, while attendance from that date uses the new assignment. Transfers are blocked when attendance already exists on/after the transfer date or payroll is finalized for the transfer month or later.
 - Money is stored in integer paise. Salary rates are effective dated and company-specific; payroll, advances, and payments are separated by employee, company, and month. Finalized payroll stores its own calculation and rate snapshot. Reopening requires a reason and creates an audit event.
 - Employee attendance uses one login and calendar. Each saved day shows its company/site, with a company filter when the employee has multiple assignments. A calendar day can only be recorded once per employee.
+- Employees can enable browser push notifications from My Attendance. Admin attendance saves send a push when an employee's attendance status is first set or changed. Push delivery requires HTTPS, configured VAPID keys, browser permission, and a browser/device that supports web push. On iPhone/iPad, employees must add the app to the Home Screen and open it there before enabling notifications.
 - The first database connection removes the legacy unique payroll index on employee/month and installs the company-aware index. Back up the production database before deploying this schema change.
 - Backup exports use AES-256-GCM with a passphrase-derived key. The app cannot recover a lost passphrase. Restore requires the explicit phrase `RESTORE WORKFORCE DATA` and runs in a MongoDB transaction; administrator accounts are retained.
 

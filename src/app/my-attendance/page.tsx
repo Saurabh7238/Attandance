@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
 import { companies } from '@/lib/companies';
+import { AttendancePushSetup } from '../attendance-push-setup';
 
 type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null; companyId?: string | null; siteName?: string };
 type Profile = { employeeId?: string; name?: string; assignments?: { companyId: string; siteName: string; effectiveFrom: string; effectiveTo?: string | null }[] } | null;
@@ -206,6 +207,8 @@ export default function MyAttendance() {
             </button>
             <span className="eyebrow">Attendance and request decisions refresh every 15 seconds.</span>
           </div>
+
+          <AttendancePushSetup />
 
           <div className="grid cards">
             {[

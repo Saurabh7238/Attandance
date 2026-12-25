@@ -38,6 +38,11 @@ const SiteSchema = new Schema({
 }, { timestamps: true });
 SiteSchema.index({ companyId: 1, normalizedName: 1 }, { unique: true });
 const CorrectionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], index: true }, date: Date, currentStatus: String, requestedStatus: String, reason: { type: String, required: true }, status: { type: String, enum: ['Pending','Approved','Rejected'], default: 'Pending' }, reviewedBy: String, reviewNote: String, reviewedAt: Date }, { timestamps: true });
+const PushSubscriptionSchema = new Schema({
+  employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true, index: true },
+  endpoint: { type: String, required: true, unique: true },
+  keys: { p256dh: { type: String, required: true }, auth: { type: String, required: true } },
+}, { timestamps: true });
 const SalaryTransactionSchema = new Schema({ employee: { type: Schema.Types.ObjectId, ref: 'Employee', required: true }, companyId: { type: String, enum: ['green-flow-engineers', 'shree-engineering'], index: true }, month: String, kind: { type: String, enum: ['Bonus','Advance','Deduction','Payment'], required: true }, amountPaise: { type: Number, required: true, min: 0 }, date: Date, method: String, remarks: String, idempotencyKey: String, createdBy: String }, { timestamps: true });
 SalaryTransactionSchema.index(
   { companyId: 1, idempotencyKey: 1 },
@@ -57,6 +62,7 @@ export const AuditLog = models.AuditLog || model('AuditLog', AuditSchema);
 export const Setting = models.Setting || model('Setting', SettingSchema);
 export const Site = models.Site || model('Site', SiteSchema);
 export const CorrectionRequest = models.CorrectionRequest || model('CorrectionRequest', CorrectionSchema);
+export const PushSubscription = models.PushSubscription || model('PushSubscription', PushSubscriptionSchema);
 export const SalaryTransaction = models.SalaryTransaction || model('SalaryTransaction', SalaryTransactionSchema);
 export const Counter = models.Counter || model('Counter', CounterSchema);
 export const LoginAttempt = models.LoginAttempt || model('LoginAttempt', LoginAttemptSchema);

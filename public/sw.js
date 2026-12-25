@@ -24,3 +24,29 @@ self.addEventListener('fetch',event=>{
     }));
   }
 });
+self.addEventListener('push',event=>{
+  let message={title:'Register',body:'Your attendance was updated.',url:'/my-attendance'};
+  if(event.data){
+    try{message={...message,...event.data.json()}}catch(error){console.error('Could not parse attendance notification.',error)}
+  }
+  event.waitUntil(self.registration.showNotification(message.title,{
+    body:message.body,
+    icon:'/icon-192.png',
+    badge:'/icon-192.png',
+    data:{url:message.url},
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const requestedTarget=new URL(event.notification.data?.url||'/my-attendance',self.location.origin);
+  const target=(requestedTarget.origin===self.location.origin?requestedTarget:new URL('/my-attendance',self.location.origin)).href;
+  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients=>{
+    for(const client of clients){
+      if(new URL(client.url).origin===self.location.origin){
+        await client.navigate(target);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(target);
+  }));
+});

@@ -28,7 +28,7 @@ export async function connectDB() {
         }
       }
     }
-    await Promise.all([models.Admin.init(),models.Employee.init(),models.Attendance.init(),models.Payroll.init(),models.SalaryTransaction.init(),models.Setting.init()]);
+    await Promise.all([models.Admin.init(),models.Employee.init(),models.Attendance.init(),models.Payroll.init(),models.SalaryTransaction.init(),models.PushSubscription.init(),models.Setting.init()]);
   })().then(()=>undefined);
   await cache.indexPromise;
   return cache.conn;

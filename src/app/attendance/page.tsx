@@ -188,7 +188,19 @@ export default function AttendancePage() {
         notify(data.error || 'Attendance could not be marked. Please try again.', 'error');
         return;
       }
-      notify('Attendance marked successfully.');
+      const result = await response.json();
+      const push = result.pushNotifications;
+      if (push?.requested && !push.enabled) {
+        notify('Attendance saved, but phone notifications are not configured.', 'error');
+      } else if (push?.requested && !push.subscriptions) {
+        notify('Attendance saved. No employees have enabled phone notifications yet.');
+      } else if (push?.requested && push.failed) {
+        notify(`Attendance saved; phone notifications sent to ${push.sent} device(s), with ${push.failed} delivery failure(s).`, 'error');
+      } else if (push?.requested && push.sent) {
+        notify(`Attendance marked successfully. Notification sent to ${push.sent} device(s).`);
+      } else {
+        notify('Attendance marked successfully.');
+      }
       localStorage.removeItem(draftKey(date, siteName));
       setDirty(false);
       setMessage('Attendance saved.');
