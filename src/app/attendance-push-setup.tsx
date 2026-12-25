@@ -12,7 +12,7 @@ function applicationServerKey(value: string) {
   return Uint8Array.from(atob(base64), character => character.charCodeAt(0));
 }
 
-export function AttendancePushSetup() {
+export function AttendancePushSetup({ compact = false }: { compact?: boolean }) {
   const [state, setState] = useState<PushState>('checking');
   const [publicKey, setPublicKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,6 +92,21 @@ export function AttendancePushSetup() {
     }
   }
 
+  if (compact) {
+    if (state === 'checking' || state === 'unsupported' || state === 'not-configured') return null;
+    return (
+      <div className="flex items-center gap-2">
+        {state === 'enabled'
+          ? <span className="badge green hidden sm:inline">Notifications on</span>
+          : state === 'denied'
+            ? <span className="eyebrow hidden sm:inline" title="Allow notifications for Register in browser settings">Notifications blocked</span>
+            : <button type="button" className="button secondary" disabled={busy} onClick={() => void enableNotifications()}>
+              {busy ? 'Enabling…' : 'Enable notifications'}
+            </button>}
+      </div>
+    );
+  }
+
   return (
     <section className="card" style={{ marginTop: 18 }}>
       <h2 className="section-title">Phone attendance notifications</h2>
@@ -100,10 +115,10 @@ export function AttendancePushSetup() {
       {state === 'not-configured' && <p className="eyebrow">Phone notifications are not configured by the administrator yet.</p>}
       {state === 'denied' && <p className="eyebrow">Notifications are blocked in browser settings. Allow notifications for Register there, then reload this page.</p>}
       {state === 'available' && (
-        <div className="action-list">
-          <p className="eyebrow">Get a phone notification when your attendance is marked or changed.</p>
+        <div className="grid gap-3">
+          <p className="eyebrow">Allow notifications to receive a phone alert when your attendance is marked or changed. Tap below, then choose Allow in the browser prompt.</p>
           <button type="button" className="button" disabled={busy} onClick={() => void enableNotifications()}>
-            {busy ? 'Enabling…' : 'Enable notifications on this device'}
+            {busy ? 'Requesting permission…' : 'Allow attendance notifications'}
           </button>
         </div>
       )}
