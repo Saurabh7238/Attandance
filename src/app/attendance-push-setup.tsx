@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Bell, BellOff, BellRing, LoaderCircle } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
 type PushConfig = { enabled: boolean; publicKey: string };
@@ -94,20 +95,49 @@ export function AttendancePushSetup({ compact = false }: { compact?: boolean }) 
 
   if (compact) {
     return (
-      <div className="flex items-center gap-2">
-        {state === 'enabled'
-          ? <span className="badge green hidden sm:inline">Notifications on</span>
-          : state === 'denied'
-            ? <span className="eyebrow hidden sm:inline" title="Allow notifications for Register in browser settings">Notifications blocked</span>
-            : state === 'not-configured'
-              ? <button type="button" className="button secondary" disabled title="The administrator must configure push notification keys before employees can enable notifications.">Setup needed</button>
-              : state === 'unsupported'
-                ? <span className="eyebrow hidden sm:inline" title="This browser does not support push notifications">Notifications unavailable</span>
-                : state === 'checking'
-                  ? <button type="button" className="button secondary" disabled>Checking…</button>
-            : <button type="button" className="button secondary" disabled={busy} onClick={() => void enableNotifications()}>
-              {busy ? 'Enabling…' : 'Enable notifications'}
-            </button>}
+      <div className="attendance-push-control">
+        {state === 'enabled' && (
+          <span className="attendance-push-state attendance-push-enabled" role="status" title="Attendance notifications are enabled on this device">
+            <BellRing size={16} aria-hidden="true" />
+            <span className="attendance-push-label">Notifications on</span>
+          </span>
+        )}
+        {state === 'denied' && (
+          <span className="attendance-push-state attendance-push-muted" title="Allow notifications for Register in browser settings">
+            <BellOff size={16} aria-hidden="true" />
+            <span className="attendance-push-label">Notifications blocked</span>
+          </span>
+        )}
+        {state === 'not-configured' && (
+          <span className="attendance-push-state attendance-push-muted" title="The administrator must configure push notification keys before employees can enable notifications">
+            <BellOff size={16} aria-hidden="true" />
+            <span className="attendance-push-label">Setup needed</span>
+          </span>
+        )}
+        {state === 'unsupported' && (
+          <span className="attendance-push-state attendance-push-muted" title="This browser does not support push notifications">
+            <BellOff size={16} aria-hidden="true" />
+            <span className="attendance-push-label">Unavailable</span>
+          </span>
+        )}
+        {state === 'checking' && (
+          <span className="attendance-push-state attendance-push-muted" role="status">
+            <LoaderCircle className="animate-spin" size={16} aria-hidden="true" />
+            <span className="attendance-push-label">Checking</span>
+          </span>
+        )}
+        {state === 'available' && (
+          <button
+            type="button"
+            className="attendance-push-button"
+            aria-label="Enable attendance notifications on this device"
+            disabled={busy}
+            onClick={() => void enableNotifications()}
+          >
+            {busy ? <LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />}
+            <span className="attendance-push-label">{busy ? 'Enabling…' : 'Enable alerts'}</span>
+          </button>
+        )}
       </div>
     );
   }

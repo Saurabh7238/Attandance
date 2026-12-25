@@ -824,10 +824,95 @@ a:focus-visible {
   margin-right: 54px;
 }
 
+.attendance-push-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: auto;
+  margin-right: 10px;
+}
+
+.attendance-push-button,
+.attendance-push-state {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid #ddd6fe;
+  border-radius: 999px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.attendance-push-button {
+  cursor: pointer;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+
+.attendance-push-button:hover:not(:disabled) {
+  border-color: #c4b5fd;
+  background: #ede9fe;
+  box-shadow: 0 2px 8px #5b21b61a;
+}
+
+.attendance-push-button:focus-visible {
+  outline: 3px solid #a78bfa;
+  outline-offset: 2px;
+}
+
+.attendance-push-button:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.attendance-push-enabled {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.attendance-push-muted {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+}
+
 .pwa-install-content {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .attendance-push-control {
+    margin-right: 6px;
+  }
+
+  .attendance-push-button,
+  .attendance-push-state {
+    min-height: 36px;
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 400px) {
+  .attendance-push-label {
+    display: none;
+  }
+
+  .attendance-push-button,
+  .attendance-push-state {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+  }
 }
 
 .pwa-install-icon {
