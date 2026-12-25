@@ -882,6 +882,15 @@ a:focus-visible {
   color: #64748b;
 }
 
+.logout-button-compact {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
 .pwa-install-content {
   display: flex;
   align-items: flex-start;
@@ -912,6 +921,17 @@ a:focus-visible {
     width: 36px;
     min-width: 36px;
     padding: 0;
+  }
+
+  .logout-button-compact {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .logout-button-compact .logout-button-label {
+    display: none;
   }
 }
 
