@@ -14,6 +14,7 @@ import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
 import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 import { attendanceStatusCode } from '@/lib/attendance-status';
 import { assignmentOverlaps, assignmentForDate, attendanceBelongsToCompany, employeeAssignments, transactionBelongsToCompany } from '@/lib/employee-assignments';
+import { payrollReportTotals } from '@/lib/payroll-report-totals';
 
 const payrollStatusCode = attendanceStatusCode;
 
@@ -267,6 +268,7 @@ export async function GET(req: Request) {
   let body: (string | number)[][] = [];
   if (kind === 'payroll') {
     const { daysInMonth, rows } = await payrollRegisterPromise!;
+    const totals = payrollReportTotals(rows);
     const headers = [
       'Employee ID',
       'Name',
@@ -310,6 +312,26 @@ export async function GET(req: Request) {
       (row.paidPaise / 100).toFixed(2),
       (row.netPaise / 100).toFixed(2),
     ]);
+    body.push([
+      'TOTAL',
+      '',
+      '',
+      '',
+      ...Array.from({ length: daysInMonth }, () => ''),
+      String(totals.totalDays),
+      String(totals.present),
+      String(totals.half),
+      String(totals.absent),
+      (totals.attendancePayPaise / 100).toFixed(2),
+      '',
+      totals.totalOtHours.toFixed(2),
+      (totals.otAmountPaise / 100).toFixed(2),
+      (totals.advancesPaise / 100).toFixed(2),
+      '',
+      (totals.totalSalaryPaise / 100).toFixed(2),
+      (totals.paidPaise / 100).toFixed(2),
+      (totals.netPaise / 100).toFixed(2),
+    ]);
     const pageWidth = doc.internal.pageSize.getWidth();
     const note = "Daily cells show status on line 1 and OT hours on line 2. P=Present, HD=Half Day, A=Absent, L=Leave, WO=Weekly Off, H=Holiday, -=Not Marked. Salary per day is the month-end rate; attendance salary uses each date's effective rate and paid-day policies. Total salary includes attendance salary, OT amount, bonus, and deductions. Net balance is total salary minus all advances and payments already made.";
     doc.setFontSize(6);
@@ -338,6 +360,13 @@ export async function GET(req: Request) {
         ...dayColumnStyles,
         ...summaryColumnStyles,
         [headers.length - 1]: { cellWidth: 14, halign: 'center', textColor: [4, 120, 87], fontStyle: 'bold', fillColor: [231, 247, 238] },
+      },
+      didParseCell: data => {
+        if (data.section === 'body' && data.row.index === rows.length) {
+          data.cell.styles.fontStyle = 'bold';
+          data.cell.styles.fillColor = [234, 240, 255];
+          data.cell.styles.textColor = [23, 52, 92];
+        }
       },
     });
   } else {

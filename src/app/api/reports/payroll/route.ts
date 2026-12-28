@@ -7,6 +7,7 @@ import { companyDisplayName } from '@/lib/company-display-name';
 import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
 import { getAttendanceStatusCode } from '@/lib/attendance-status';
+import { payrollReportTotals } from '@/lib/payroll-report-totals';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -123,6 +124,32 @@ export async function GET(req: Request) {
     reportRow.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     reportRow.height = Math.max(30, row.advanceDates.length * 15);
   }
+
+  const totals = payrollReportTotals(rows);
+  const totalRow = sheet.addRow([
+    'TOTAL',
+    '',
+    '',
+    '',
+    ...Array.from({ length: daysInMonth }, () => ''),
+    totals.totalDays,
+    totals.present,
+    totals.half,
+    totals.absent,
+    totals.attendancePayPaise / 100,
+    '',
+    totals.totalOtHours,
+    totals.otAmountPaise / 100,
+    totals.advancesPaise / 100,
+    '',
+    totals.totalSalaryPaise / 100,
+    totals.paidPaise / 100,
+    totals.netPaise / 100,
+  ]);
+  totalRow.font = { bold: true, color: { argb: 'FF17345C' } };
+  totalRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF0FF' } };
+  totalRow.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  totalRow.height = 30;
 
   const firstDateColumn = 5;
   sheet.getColumn(3).numFmt = '₹#,##0.00';
