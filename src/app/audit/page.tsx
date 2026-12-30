@@ -186,7 +186,7 @@ export default function Audit() {
 
   const attendanceByDate = new Map<string, {
     event: AuditRow;
-    type: 'bulk' | 'correction';
+    type: 'bulk' | 'correction' | 'confirmation';
     records: Record<string, any>[];
   }[]>();
   for (const event of rows.filter(row => row.action === 'attendance.bulk-save')) {
@@ -209,9 +209,18 @@ export default function Audit() {
     dateEvents.push({ event, type: 'correction', records: [] });
     attendanceByDate.set(date, dateEvents);
   }
+  for (const event of rows.filter(row => row.action === 'attendance.employee-confirm')) {
+    const confirmedDate = event.changes?.date;
+    const date = confirmedDate ? new Date(confirmedDate).toISOString().slice(0, 10) : event.createdAt.slice(0, 10);
+    const dateEvents = attendanceByDate.get(date) || [];
+    dateEvents.push({ event, type: 'confirmation', records: [] });
+    attendanceByDate.set(date, dateEvents);
+  }
   const attendanceDates = [...attendanceByDate.keys()].sort((left, right) => right.localeCompare(left));
   const otherEvents = rows.filter(row =>
-    row.action !== 'attendance.bulk-save' && !row.action?.startsWith('attendance-correction.'),
+    row.action !== 'attendance.bulk-save'
+    && !row.action?.startsWith('attendance-correction.')
+    && row.action !== 'attendance.employee-confirm',
   );
 
   return (
@@ -227,6 +236,7 @@ export default function Audit() {
           const events = attendanceByDate.get(date) || [];
           const bulkEvents = events.filter(event => event.type === 'bulk');
           const correctionEvents = events.filter(event => event.type === 'correction');
+          const confirmationEvents = events.filter(event => event.type === 'confirmation');
           const employeeRecords = bulkEvents.reduce((total, event) => total + event.records.length, 0);
           const changedEmployees = bulkEvents.reduce((total, event) => total + event.records.filter(record =>
             Object.keys(record.changes || {}).length > 0,
@@ -238,6 +248,7 @@ export default function Audit() {
                 <span className="flex flex-wrap gap-2">
                   {bulkEvents.length > 0 && <span className="badge !bg-blue-100 !text-blue-800">{employeeRecords} employees · {changedEmployees} updated</span>}
                   {correctionEvents.length > 0 && <span className="badge !bg-violet-100 !text-violet-800">{correctionEvents.length} correction{correctionEvents.length === 1 ? '' : 's'}</span>}
+                  {confirmationEvents.length > 0 && <span className="badge !bg-green-100 !text-green-800">{confirmationEvents.length} confirmation{confirmationEvents.length === 1 ? '' : 's'}</span>}
                 </span>
               </summary>
               <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4">
@@ -249,7 +260,7 @@ export default function Audit() {
                     </p>
                     <AttendanceBulkDetails rows={records} />
                   </section>
-                ) : (
+                ) : type === 'correction' ? (
                   <section className="grid gap-2 rounded-lg border-l-4 border-violet-500 bg-violet-50/60 p-3" key={event._id}>
                     <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-slate-700">
                       <span className={`badge ${
@@ -260,6 +271,14 @@ export default function Audit() {
                             : '!bg-amber-100 !text-amber-800'
                       }`}>Correction</span>
                       <span>{actionLabel(event.action)} · <strong>{event.actor || 'Unknown actor'}</strong> · {timestamp(event.createdAt)}</span>
+                    </p>
+                    <AuditDetails row={event} />
+                  </section>
+                ) : (
+                  <section className="grid gap-2 rounded-lg border-l-4 border-green-500 bg-green-50/60 p-3" key={event._id}>
+                    <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                      <span className="badge !bg-green-100 !text-green-800">Employee confirmation</span>
+                      <span>Confirmed by <strong>{event.actor || 'Employee'}</strong> · {timestamp(event.createdAt)}</span>
                     </p>
                     <AuditDetails row={event} />
                   </section>
