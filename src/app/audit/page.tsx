@@ -185,6 +185,23 @@ export default function Audit() {
       .finally(() => setLoading(false));
   }, []);
 
+  const attendanceByDate = new Map<string, { event: AuditRow; records: Record<string, any>[] }[]>();
+  for (const event of rows.filter(row => row.action === 'attendance.bulk-save')) {
+    for (const record of event.changes?.rows || []) {
+      const date = String(record.date || event.createdAt).slice(0, 10);
+      const dateEvents = attendanceByDate.get(date) || [];
+      let saveEvent = dateEvents.find(item => item.event._id === event._id);
+      if (!saveEvent) {
+        saveEvent = { event, records: [] };
+        dateEvents.push(saveEvent);
+      }
+      saveEvent.records.push(record);
+      attendanceByDate.set(date, dateEvents);
+    }
+  }
+  const attendanceDates = [...attendanceByDate.keys()].sort((left, right) => right.localeCompare(left));
+  const otherEvents = rows.filter(row => row.action !== 'attendance.bulk-save');
+
   return (
     <main className="content">
       <PageNavigation role="admin" active="/audit" />
@@ -194,7 +211,36 @@ export default function Audit() {
       {loading && <section className="card" role="status">Loading audit history…</section>}
       {!loading && !error && !rows.length && <section className="card">No audit events found.</section>}
       <section className="grid gap-3" style={{ marginTop: 18 }}>
-        {rows.map(row => (
+        {attendanceDates.map(date => {
+          const events = attendanceByDate.get(date) || [];
+          const changedEmployees = events.reduce((total, event) => total + event.records.filter(record =>
+            Object.keys(record.changes || {}).length > 0
+            || record.status && record.status !== 'Not Marked'
+            || record.otHours > 0
+            || record.arrivalTime
+            || record.departureTime
+            || record.reason,
+          ).length, 0);
+          return (
+            <details className="card" key={date}>
+              <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 font-semibold">
+                <span>Attendance saved for {dateLabel(`${date}T00:00:00.000Z`)}</span>
+                <span className="badge">{changedEmployees} employee update{changedEmployees === 1 ? '' : 's'}</span>
+              </summary>
+              <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4">
+                {events.map(({ event, records }) => (
+                  <section className="grid gap-2" key={event._id}>
+                    <p className="m-0 text-sm text-slate-600">
+                      Saved by <strong>{event.actor || 'Unknown admin'}</strong> · {timestamp(event.createdAt)}
+                    </p>
+                    <AttendanceBulkDetails rows={records} />
+                  </section>
+                ))}
+              </div>
+            </details>
+          );
+        })}
+        {otherEvents.map(row => (
           <article className="card grid gap-3" key={row._id}>
             <header className="flex flex-wrap items-start justify-between gap-3">
               <div className="grid gap-1">
