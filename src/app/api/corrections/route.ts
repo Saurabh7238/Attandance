@@ -129,7 +129,7 @@ export async function PATCH(req: Request) {
       { companyId: { $exists: false }, employee: { $in: employees.map(employee => employee._id) } },
       { companyId: { $exists: false }, employee: { $in: unassignedEmployees.map(employee => employee._id) } },
     ],
-  }).populate('employee', 'employeeId companyId siteName joiningDate assignments');
+  }).populate('employee', 'employeeId name companyId siteName joiningDate assignments');
   if (!correction || correction.status !== 'Pending') return NextResponse.json({ error: 'Pending request not found' }, { status: 404 });
 
   correction.status = parsed.data.decision;
@@ -138,9 +138,14 @@ export async function PATCH(req: Request) {
   correction.reviewedAt = new Date();
   await correction.save();
 
+  let attendanceChange: Record<string, unknown> | undefined;
   if (correction.status === 'Approved') {
     const old = await Attendance.findOne({ employee: correction.employee._id, date: correction.date }).lean() as any;
     const resetHours = ['Absent', 'Leave', 'Weekly Off', 'Holiday'].includes(correction.requestedStatus);
+    attendanceChange = {
+      status: { from: old?.status || 'Not Marked', to: correction.requestedStatus },
+      otHours: { from: Number(old?.otHours) || 0, to: resetHours ? 0 : Number(old?.otHours) || 0 },
+    };
     await Attendance.findOneAndUpdate(
       { employee: correction.employee._id, date: correction.date },
       {
@@ -173,7 +178,15 @@ export async function PATCH(req: Request) {
     entity: 'CorrectionRequest',
     entityId: String(correction._id),
     companyId: correction.companyId || correction.employee.companyId,
-    changes: { reviewNote: parsed.data.reviewNote },
+    changes: {
+      employeeName: correction.employee.name,
+      employeeId: correction.employee.employeeId,
+      date: correction.date,
+      request: { from: correction.currentStatus, to: correction.requestedStatus },
+      decision: parsed.data.decision,
+      ...(attendanceChange ? { attendance: attendanceChange } : {}),
+      ...(parsed.data.reviewNote ? { reviewNote: parsed.data.reviewNote } : {}),
+    },
   });
   invalidateReportCache();
   return NextResponse.json({ reviewed: true });

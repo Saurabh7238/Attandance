@@ -118,10 +118,16 @@ export async function POST(req:Request){
     const previous:any=previousByKey.get(`${String(emp._id)}:${date.toISOString()}`);const otHours=resolveManualOvertimeHours(row.otHours,previous,row.status);
     if(row.status!=='Not Marked'&&row.status!==previous?.status)pushNotifications.push({employee:String(emp._id),date:date.toISOString().slice(0,10),status:row.status});
     const history=[...(previous?.history||[])];if(previous)history.push({status:previous.status,workplaceHours:previous.workplaceHours,otHours:previous.otHours,changedBy:previous.changedBy,changedAt:previous.updatedAt||previous.createdAt,reason:previous.changeReason||'Updated attendance'});
-    ops.push({updateOne:{filter:{employee:emp._id,date},update:{$set:{companyId,siteName,status:row.status,otHours,arrivalTime:row.arrivalTime||null,departureTime:row.departureTime||null,employeeConfirmedAt:null,remarks:row.remarks,changedBy:session.user.email||session.user.id,changeReason:row.otReason,history},$setOnInsert:{employee:emp._id,date}},upsert:true}});auditItems.push({employeeId:row.employeeId,date,siteName,status:row.status,previousStatus:previous?.status,otHours,arrivalTime:row.arrivalTime,departureTime:row.departureTime,reason:row.otReason});
+    const updatedValues={status:row.status,otHours,arrivalTime:row.arrivalTime||'',departureTime:row.departureTime||'',remarks:row.remarks||'',siteName};
+    const previousValues={status:previous?.status||'Not Marked',otHours:Number(previous?.otHours)||0,arrivalTime:previous?.arrivalTime||'',departureTime:previous?.departureTime||'',remarks:previous?.remarks||'',siteName:previous?.siteName||assignment.siteName};
+    const changes=Object.fromEntries(Object.keys(updatedValues)
+      .filter(field=>updatedValues[field as keyof typeof updatedValues]!==previousValues[field as keyof typeof previousValues])
+      .map(field=>[field,{from:previousValues[field as keyof typeof previousValues],to:updatedValues[field as keyof typeof updatedValues]}]));
+    ops.push({updateOne:{filter:{employee:emp._id,date},update:{$set:{companyId,siteName,status:row.status,otHours,arrivalTime:row.arrivalTime||null,departureTime:row.departureTime||null,employeeConfirmedAt:null,remarks:row.remarks,changedBy:session.user.email||session.user.id,changeReason:row.otReason,history},$setOnInsert:{employee:emp._id,date}},upsert:true}});
+    if(Object.keys(changes).length)auditItems.push({employeeId:row.employeeId,employeeName:emp.name,date:date.toISOString(),siteName,changes,reason:row.otReason||''});
   }
   try{await Attendance.bulkWrite(ops,{ordered:true});}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Unable to save attendance'},{status:400});}
-  await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});
+  if(auditItems.length)await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});
   invalidateReportCache();
   let pushResult={enabled:Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT),sent:0,failed:0,subscriptions:0,requested:pushNotifications.length};
   try{
