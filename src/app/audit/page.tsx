@@ -59,7 +59,7 @@ function actionLabel(action: string) {
 function AttendanceChangeRow({ row }: { row: Record<string, any> }) {
   const changes = row.changes || {};
   const differences = Object.entries(changes).filter(([field]) => field !== 'status');
-  const oldStatus = row.previousStatus;
+  const oldStatus = row.previousStatus || changes.status?.from;
   const attendanceStatus = row.attendanceStatus || row.status || 'Not Marked';
   const statusChanged = Boolean(oldStatus && attendanceStatus !== oldStatus);
 
@@ -236,7 +236,7 @@ export default function Audit() {
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 font-semibold">
                 <span>Attendance activity for {dateLabel(`${date}T00:00:00.000Z`)}</span>
                 <span className="flex flex-wrap gap-2">
-                  {bulkEvents.length > 0 && <span className="badge !bg-blue-100 !text-blue-800">{employeeRecords} bulk · {changedEmployees} updated</span>}
+                  {bulkEvents.length > 0 && <span className="badge !bg-blue-100 !text-blue-800">{employeeRecords} employees · {changedEmployees} updated</span>}
                   {correctionEvents.length > 0 && <span className="badge !bg-violet-100 !text-violet-800">{correctionEvents.length} correction{correctionEvents.length === 1 ? '' : 's'}</span>}
                 </span>
               </summary>

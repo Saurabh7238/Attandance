@@ -53,10 +53,28 @@ export async function GET(req: Request) {
         ...row,
         changes: {
           ...row.changes,
-          rows: (row.changes?.rows || []).map((item: any) => ({
-            ...item,
-            employeeName: item.employeeName || employeeById.get(item.employeeId)?.name,
-          })),
+          rows: (row.changes?.rows || []).map((item: any) => {
+            const attendanceStatus = item.attendanceStatus || item.status || 'Not Marked';
+            const changes = { ...(item.changes || {}) };
+            if (!Object.keys(changes).length) {
+              const previousStatus = item.previousStatus || 'Not Marked';
+              if (attendanceStatus !== previousStatus) {
+                changes.status = { from: previousStatus, to: attendanceStatus };
+              }
+              if (Number(item.otHours) > 0) {
+                changes.otHours = { from: 'Not recorded', to: Number(item.otHours) };
+              }
+              if (item.arrivalTime) changes.arrivalTime = { from: 'Not recorded', to: item.arrivalTime };
+              if (item.departureTime) changes.departureTime = { from: 'Not recorded', to: item.departureTime };
+              if (item.reason) changes.reason = { from: '—', to: item.reason };
+            }
+            return {
+              ...item,
+              employeeName: item.employeeName || employeeById.get(item.employeeId)?.name,
+              attendanceStatus,
+              changes,
+            };
+          }),
         },
       };
     }
