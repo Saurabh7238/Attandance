@@ -184,22 +184,35 @@ export default function Audit() {
       .finally(() => setLoading(false));
   }, []);
 
-  const attendanceByDate = new Map<string, { event: AuditRow; records: Record<string, any>[] }[]>();
+  const attendanceByDate = new Map<string, {
+    event: AuditRow;
+    type: 'bulk' | 'correction';
+    records: Record<string, any>[];
+  }[]>();
   for (const event of rows.filter(row => row.action === 'attendance.bulk-save')) {
     for (const record of event.changes?.rows || []) {
       const date = String(record.date || event.createdAt).slice(0, 10);
       const dateEvents = attendanceByDate.get(date) || [];
       let saveEvent = dateEvents.find(item => item.event._id === event._id);
       if (!saveEvent) {
-        saveEvent = { event, records: [] };
+        saveEvent = { event, type: 'bulk', records: [] };
         dateEvents.push(saveEvent);
       }
       saveEvent.records.push(record);
       attendanceByDate.set(date, dateEvents);
     }
   }
+  for (const event of rows.filter(row => row.action?.startsWith('attendance-correction.'))) {
+    const requestDate = event.changes?.date;
+    const date = requestDate ? new Date(requestDate).toISOString().slice(0, 10) : event.createdAt.slice(0, 10);
+    const dateEvents = attendanceByDate.get(date) || [];
+    dateEvents.push({ event, type: 'correction', records: [] });
+    attendanceByDate.set(date, dateEvents);
+  }
   const attendanceDates = [...attendanceByDate.keys()].sort((left, right) => right.localeCompare(left));
-  const otherEvents = rows.filter(row => row.action !== 'attendance.bulk-save');
+  const otherEvents = rows.filter(row =>
+    row.action !== 'attendance.bulk-save' && !row.action?.startsWith('attendance-correction.'),
+  );
 
   return (
     <main className="content">
@@ -212,23 +225,43 @@ export default function Audit() {
       <section className="grid gap-3" style={{ marginTop: 18 }}>
         {attendanceDates.map(date => {
           const events = attendanceByDate.get(date) || [];
-          const employeeRecords = events.reduce((total, event) => total + event.records.length, 0);
-          const changedEmployees = events.reduce((total, event) => total + event.records.filter(record =>
+          const bulkEvents = events.filter(event => event.type === 'bulk');
+          const correctionEvents = events.filter(event => event.type === 'correction');
+          const employeeRecords = bulkEvents.reduce((total, event) => total + event.records.length, 0);
+          const changedEmployees = bulkEvents.reduce((total, event) => total + event.records.filter(record =>
             Object.keys(record.changes || {}).length > 0,
           ).length, 0);
           return (
             <details className="card" key={date}>
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 font-semibold">
-                <span>Attendance saved for {dateLabel(`${date}T00:00:00.000Z`)}</span>
-                <span className="badge">{employeeRecords} employees · {changedEmployees} updated</span>
+                <span>Attendance activity for {dateLabel(`${date}T00:00:00.000Z`)}</span>
+                <span className="flex flex-wrap gap-2">
+                  {bulkEvents.length > 0 && <span className="badge !bg-blue-100 !text-blue-800">{employeeRecords} bulk · {changedEmployees} updated</span>}
+                  {correctionEvents.length > 0 && <span className="badge !bg-violet-100 !text-violet-800">{correctionEvents.length} correction{correctionEvents.length === 1 ? '' : 's'}</span>}
+                </span>
               </summary>
               <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4">
-                {events.map(({ event, records }) => (
-                  <section className="grid gap-2" key={event._id}>
-                    <p className="m-0 text-sm text-slate-600">
-                      Saved by <strong>{event.actor || 'Unknown admin'}</strong> · {timestamp(event.createdAt)}
+                {events.map(({ event, type, records }) => type === 'bulk' ? (
+                  <section className="grid gap-2 rounded-lg border-l-4 border-blue-500 bg-blue-50/60 p-3" key={event._id}>
+                    <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                      <span className="badge !bg-blue-100 !text-blue-800">Bulk save</span>
+                      <span>Saved by <strong>{event.actor || 'Unknown admin'}</strong> · {timestamp(event.createdAt)}</span>
                     </p>
                     <AttendanceBulkDetails rows={records} />
+                  </section>
+                ) : (
+                  <section className="grid gap-2 rounded-lg border-l-4 border-violet-500 bg-violet-50/60 p-3" key={event._id}>
+                    <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                      <span className={`badge ${
+                        event.action.endsWith('.approved')
+                          ? '!bg-green-100 !text-green-800'
+                          : event.action.endsWith('.rejected')
+                            ? '!bg-red-100 !text-red-800'
+                            : '!bg-amber-100 !text-amber-800'
+                      }`}>Correction</span>
+                      <span>{actionLabel(event.action)} · <strong>{event.actor || 'Unknown actor'}</strong> · {timestamp(event.createdAt)}</span>
+                    </p>
+                    <AuditDetails row={event} />
                   </section>
                 ))}
               </div>
