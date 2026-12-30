@@ -58,9 +58,10 @@ function actionLabel(action: string) {
 
 function AttendanceChangeRow({ row }: { row: Record<string, any> }) {
   const changes = row.changes || {};
-  const differences = Object.entries(changes);
+  const differences = Object.entries(changes).filter(([field]) => field !== 'status');
   const oldStatus = row.previousStatus;
-  const statusChanged = Boolean(row.status && (oldStatus ? row.status !== oldStatus : row.status !== 'Not Marked'));
+  const attendanceStatus = row.attendanceStatus || row.status || 'Not Marked';
+  const statusChanged = Boolean(oldStatus && attendanceStatus !== oldStatus);
 
   return (
     <article className="rounded-lg border border-slate-200 bg-white p-3">
@@ -68,6 +69,12 @@ function AttendanceChangeRow({ row }: { row: Record<string, any> }) {
         <strong>{row.employeeName || 'Employee'} ({row.employeeId || 'ID unavailable'})</strong>
         <span className="text-sm text-slate-600">{row.date ? dateLabel(row.date) : ''}</span>
       </div>
+      <p className="mb-2 text-sm">
+        <strong>Attendance status:</strong>{' '}
+        {statusChanged
+          ? <>{valueText(oldStatus)} <span aria-label="changed to">→</span> <strong>{valueText(attendanceStatus)}</strong></>
+          : <strong>{valueText(attendanceStatus)}</strong>}
+      </p>
       {differences.length > 0 ? (
         <ul className="m-0 grid list-disc gap-1 pl-5 text-sm">
           {differences.map(([field, change]: [string, any]) => (
@@ -78,14 +85,12 @@ function AttendanceChangeRow({ row }: { row: Record<string, any> }) {
         </ul>
       ) : (
         <ul className="m-0 grid list-disc gap-1 pl-5 text-sm">
-          {statusChanged && oldStatus && <li><strong>Status changed:</strong> {oldStatus} <span aria-label="changed to">→</span> <strong>{row.status}</strong></li>}
-          {statusChanged && !oldStatus && <li><strong>Attendance marked:</strong> {row.status}</li>}
           {row.otHours > 0 && <li><strong>Overtime recorded:</strong> {row.otHours} hours</li>}
           {row.arrivalTime && <li><strong>Arrival:</strong> {row.arrivalTime}</li>}
           {row.departureTime && <li><strong>Departure:</strong> {row.departureTime}</li>}
           {row.reason && <li><strong>Reason:</strong> {row.reason}</li>}
-          {!statusChanged && !row.status && !row.otHours && !row.arrivalTime && !row.departureTime && !row.reason && (
-            <li className="text-slate-500">This older log did not save field-level changes.</li>
+          {!row.otHours && !row.arrivalTime && !row.departureTime && !row.reason && (
+            <li className="text-slate-500">No other attendance details changed.</li>
           )}
         </ul>
       )}
@@ -95,23 +100,17 @@ function AttendanceChangeRow({ row }: { row: Record<string, any> }) {
 }
 
 function AttendanceBulkDetails({ rows }: { rows: Record<string, any>[] }) {
-  const meaningfulRows = rows.filter(row =>
-    Object.keys(row.changes || {}).length > 0
-    || row.status && row.status !== 'Not Marked'
-    || row.otHours > 0
-    || row.arrivalTime
-    || row.departureTime
-    || row.reason,
-  );
-
-  if (!meaningfulRows.length) {
+  if (!rows.length) {
     return <p className="text-sm text-slate-600">No attendance changes were recorded in this save.</p>;
   }
 
+  const updatedCount = rows.filter(row => Object.keys(row.changes || {}).length > 0).length;
   return (
     <div className="grid gap-3">
-      <p className="m-0 text-sm font-semibold">{meaningfulRows.length} employee record{meaningfulRows.length === 1 ? '' : 's'} changed</p>
-      {meaningfulRows.map((row, index) => (
+      <p className="m-0 text-sm font-semibold">
+        {rows.length} employee record{rows.length === 1 ? '' : 's'} saved · {updatedCount} with detail changes
+      </p>
+      {rows.map((row, index) => (
         <AttendanceChangeRow key={`${row.employeeId}-${row.date}-${index}`} row={row} />
       ))}
     </div>
@@ -213,19 +212,15 @@ export default function Audit() {
       <section className="grid gap-3" style={{ marginTop: 18 }}>
         {attendanceDates.map(date => {
           const events = attendanceByDate.get(date) || [];
+          const employeeRecords = events.reduce((total, event) => total + event.records.length, 0);
           const changedEmployees = events.reduce((total, event) => total + event.records.filter(record =>
-            Object.keys(record.changes || {}).length > 0
-            || record.status && record.status !== 'Not Marked'
-            || record.otHours > 0
-            || record.arrivalTime
-            || record.departureTime
-            || record.reason,
+            Object.keys(record.changes || {}).length > 0,
           ).length, 0);
           return (
             <details className="card" key={date}>
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 font-semibold">
                 <span>Attendance saved for {dateLabel(`${date}T00:00:00.000Z`)}</span>
-                <span className="badge">{changedEmployees} employee update{changedEmployees === 1 ? '' : 's'}</span>
+                <span className="badge">{employeeRecords} employees · {changedEmployees} updated</span>
               </summary>
               <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4">
                 {events.map(({ event, records }) => (

@@ -124,7 +124,16 @@ export async function POST(req:Request){
       .filter(field=>updatedValues[field as keyof typeof updatedValues]!==previousValues[field as keyof typeof previousValues])
       .map(field=>[field,{from:previousValues[field as keyof typeof previousValues],to:updatedValues[field as keyof typeof updatedValues]}]));
     ops.push({updateOne:{filter:{employee:emp._id,date},update:{$set:{companyId,siteName,status:row.status,otHours,arrivalTime:row.arrivalTime||null,departureTime:row.departureTime||null,employeeConfirmedAt:null,remarks:row.remarks,changedBy:session.user.email||session.user.id,changeReason:row.otReason,history},$setOnInsert:{employee:emp._id,date}},upsert:true}});
-    if(Object.keys(changes).length)auditItems.push({employeeId:row.employeeId,employeeName:emp.name,date:date.toISOString(),siteName,changes,reason:row.otReason||''});
+    auditItems.push({
+      employeeId:row.employeeId,
+      employeeName:emp.name,
+      date:date.toISOString(),
+      siteName,
+      attendanceStatus:row.status,
+      previousStatus:previousValues.status,
+      changes,
+      reason:row.otReason||'',
+    });
   }
   try{await Attendance.bulkWrite(ops,{ordered:true});}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Unable to save attendance'},{status:400});}
   if(auditItems.length)await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});
