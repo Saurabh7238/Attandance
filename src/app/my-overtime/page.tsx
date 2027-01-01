@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Clock3 } from 'lucide-react';
 import { PageNavigation } from '../page-navigation';
+import { MonthYearSelector } from '../month-year-selector';
 
 type AttendanceDay = {
   date: string;
@@ -73,9 +74,7 @@ export default function MyOvertime() {
           <h1 className="title">My overtime</h1>
           <p className="eyebrow">See your recorded overtime for each day of the month.</p>
         </div>
-        <label className="metric-label">Choose month
-          <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
-        </label>
+        <MonthYearSelector value={month} onChange={setMonth} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" style={{ margin: '22px 0' }}>

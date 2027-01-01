@@ -6,6 +6,7 @@ import { LogoutButton } from '../logout-button';
 import { notify } from '@/lib/toast';
 import { companies } from '@/lib/companies';
 import { AttendancePushSetup } from '../attendance-push-setup';
+import { MonthYearSelector } from '../month-year-selector';
 
 type RecordRow = { date: string; status: string; otHours: number; remarks: string; arrivalTime?: string; departureTime?: string; employeeConfirmedAt?: string | null; companyId?: string | null; siteName?: string };
 type Profile = { employeeId?: string; name?: string; assignments?: { companyId: string; siteName: string; effectiveFrom: string; effectiveTo?: string | null }[] } | null;
@@ -193,9 +194,7 @@ export default function MyAttendance() {
           <h1 className="title">Welcome, {profile?.name || 'there'}</h1>
           <p className="eyebrow">Your attendance and hours only.</p>
           <div className="toolbar">
-            <label className="metric-label">Month
-              <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
-            </label>
+            <MonthYearSelector value={month} onChange={setMonth} />
             {assignedCompanies.length > 1 && <label className="metric-label">Company
               <select className="input" value={companyFilter} onChange={event => setCompanyFilter(event.target.value)}>
                 <option value="all">All companies</option>
