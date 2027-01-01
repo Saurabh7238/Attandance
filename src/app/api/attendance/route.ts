@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
@@ -9,6 +10,7 @@ import { siteBelongsToCompany } from '@/lib/sites';
 import { invalidateReportCache } from '@/lib/report-cache';
 import { assignmentForDate, attendanceBelongsToCompany, employeeAssignments } from '@/lib/employee-assignments';
 import { sendAttendancePushNotifications } from '@/lib/push-notifications';
+import { isValidMonth } from '@/lib/month-validation';
 
 const item = z.object({ employeeId:z.string().min(1),date:z.coerce.date(),status:z.enum(['Present','Absent','Half Day','Leave','Weekly Off','Holiday','Not Marked']),otHours:z.number().min(0).max(24).optional(),otReason:z.string().trim().max(300).optional(),arrivalTime:z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal('')),departureTime:z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal('')),remarks:z.string().max(500).optional() });
 function day(d:Date){return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));}
@@ -22,7 +24,7 @@ export async function GET(req:Request){
     if(start.toISOString().slice(0,10)!==dateValue)return NextResponse.json({error:'date must be a valid calendar date'},{status:400});
     end=new Date(start);end.setUTCDate(end.getUTCDate()+1);
   }else{
-    if(!month||!/^\d{4}-\d{2}$/.test(month))return NextResponse.json({error:'month must be YYYY-MM'},{status:400});
+    if(!isValidMonth(month))return NextResponse.json({error:'month must be YYYY-MM'},{status:400});
     const[y,m]=month.split('-').map(Number);start=new Date(Date.UTC(y,m-1,1));end=new Date(Date.UTC(y,m,1));
   }
   await connectDB();
@@ -113,7 +115,7 @@ export async function POST(req:Request){
   const byId=new Map(employees.map((e:any)=>[e.employeeId,e]));if(ids.some(id=>!byId.has(id)))return NextResponse.json({error:'One or more employees are not assigned to the selected company and site on this date'},{status:400});
   const previousRows:any[]=parsed.data.length?await Attendance.find({$or:parsed.data.map(row=>({employee:byId.get(row.employeeId)._id,date:day(row.date)}))}).lean():[];
   const previousByKey=new Map(previousRows.map((previous:any)=>[`${String(previous.employee)}:${day(previous.date).toISOString()}`,previous]));
-  const ops=[];const auditItems=[];const pushNotifications=[];
+  const ops:Parameters<typeof Attendance.bulkWrite>[0]=[];const auditItems:Record<string,unknown>[]=[];const pushNotifications=[];
   for(const row of parsed.data){const emp:any=byId.get(row.employeeId);const date=day(row.date);const assignment=assignmentForDate(emp,date);if(!assignment||assignment.companyId!==companyId||assignment.siteName!==siteName)return NextResponse.json({error:`${row.employeeId} is not assigned to the selected company and site on ${date.toISOString().slice(0,10)}`},{status:400});if(date<day(new Date(emp.joiningDate))||(emp.leavingDate&&date>day(new Date(emp.leavingDate))))return NextResponse.json({error:`Attendance date is outside employment dates for ${row.employeeId}`},{status:400});if(emp.status!=='Active'&&date>=day(new Date(emp.leavingDate||Date.now())))return NextResponse.json({error:`${row.employeeId} is inactive`},{status:400});
     const previous:any=previousByKey.get(`${String(emp._id)}:${date.toISOString()}`);const otHours=resolveManualOvertimeHours(row.otHours,previous,row.status);
     if(row.status!=='Not Marked'&&row.status!==previous?.status)pushNotifications.push({employee:String(emp._id),date:date.toISOString().slice(0,10),status:row.status});
@@ -135,8 +137,18 @@ export async function POST(req:Request){
       reason:row.otReason||'',
     });
   }
-  try{await Attendance.bulkWrite(ops,{ordered:true});}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Unable to save attendance'},{status:400});}
-  if(auditItems.length)await AuditLog.create({actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}});
+  const dbSession=await mongoose.startSession();
+  try{
+    await dbSession.withTransaction(async()=>{
+      await Attendance.bulkWrite(ops,{ordered:true,session:dbSession});
+      if(auditItems.length)await AuditLog.create([{actor:session.user.email||session.user.id,action:'attendance.bulk-save',entity:'Attendance',companyId,changes:{siteName,rows:auditItems}}],{session:dbSession});
+    });
+  }catch(error){
+    console.error('Attendance and audit changes could not be committed.',error);
+    return NextResponse.json({error:'Unable to save attendance and its audit history.'},{status:500});
+  }finally{
+    await dbSession.endSession();
+  }
   invalidateReportCache();
   let pushResult={enabled:Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT),sent:0,failed:0,subscriptions:0,requested:pushNotifications.length};
   try{

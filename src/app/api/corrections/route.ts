@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
@@ -88,21 +89,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'There is no company assignment for this date. Please contact your administrator.' }, { status: 409 });
   }
   const record = await Attendance.findOne({ employee: employee._id, date }).select('status');
-  const item = await CorrectionRequest.create({
-    employee: employee._id,
-    companyId: assignment.companyId,
-    date,
-    currentStatus: record?.status || 'Not Marked',
-    requestedStatus: parsed.data.requestedStatus,
-    reason: parsed.data.reason,
-  });
-  await AuditLog.create({
-    actor: employee.employeeId,
-    action: 'attendance-correction.request',
-    entity: 'CorrectionRequest',
-    entityId: String(item._id),
-    companyId: assignment.companyId,
-  });
+  const dbSession = await mongoose.startSession();
+  try {
+    await dbSession.withTransaction(async () => {
+      const [item] = await CorrectionRequest.create([{
+        employee: employee._id,
+        companyId: assignment.companyId,
+        date,
+        currentStatus: record?.status || 'Not Marked',
+        requestedStatus: parsed.data.requestedStatus,
+        reason: parsed.data.reason,
+      }], { session: dbSession });
+      await AuditLog.create([{
+        actor: employee.employeeId,
+        action: 'attendance-correction.request',
+        entity: 'CorrectionRequest',
+        entityId: String(item._id),
+        companyId: assignment.companyId,
+      }], { session: dbSession });
+    });
+  } finally {
+    await dbSession.endSession();
+  }
   invalidateReportCache();
   return NextResponse.json({ created: true }, { status: 201 });
 }
@@ -122,72 +130,87 @@ export async function PATCH(req: Request) {
     Employee.find({ companyId }).select('_id').lean(),
     Employee.find({ $or: [{ companyId: null }, { companyId: { $exists: false } }] }).select('_id').lean(),
   ]);
-  const correction: any = await CorrectionRequest.findOne({
+  const correctionFilter = {
     _id: parsed.data.id,
     $or: [
       { companyId },
       { companyId: { $exists: false }, employee: { $in: employees.map(employee => employee._id) } },
       { companyId: { $exists: false }, employee: { $in: unassignedEmployees.map(employee => employee._id) } },
     ],
-  }).populate('employee', 'employeeId name companyId siteName joiningDate assignments');
-  if (!correction || correction.status !== 'Pending') return NextResponse.json({ error: 'Pending request not found' }, { status: 404 });
+  };
+  const dbSession = await mongoose.startSession();
+  let reviewed = false;
+  try {
+    await dbSession.withTransaction(async () => {
+      const correction: any = await CorrectionRequest.findOne(correctionFilter)
+        .populate('employee', 'employeeId name companyId siteName joiningDate assignments')
+        .session(dbSession);
+      if (!correction || correction.status !== 'Pending') return;
 
-  correction.status = parsed.data.decision;
-  correction.reviewNote = parsed.data.reviewNote;
-  correction.reviewedBy = session.user.email || session.user.id;
-  correction.reviewedAt = new Date();
-  await correction.save();
+      correction.status = parsed.data.decision;
+      correction.reviewNote = parsed.data.reviewNote;
+      correction.reviewedBy = session.user.email || session.user.id;
+      correction.reviewedAt = new Date();
+      await correction.save({ session: dbSession });
 
-  let attendanceChange: Record<string, unknown> | undefined;
-  if (correction.status === 'Approved') {
-    const old = await Attendance.findOne({ employee: correction.employee._id, date: correction.date }).lean() as any;
-    const resetHours = ['Absent', 'Leave', 'Weekly Off', 'Holiday'].includes(correction.requestedStatus);
-    attendanceChange = {
-      status: { from: old?.status || 'Not Marked', to: correction.requestedStatus },
-      otHours: { from: Number(old?.otHours) || 0, to: resetHours ? 0 : Number(old?.otHours) || 0 },
-    };
-    await Attendance.findOneAndUpdate(
-      { employee: correction.employee._id, date: correction.date },
-      {
-        $set: {
-          status: correction.requestedStatus,
-          companyId: correction.companyId || assignmentForDate(correction.employee, correction.date)?.companyId,
-          siteName: assignmentForDate(correction.employee, correction.date)?.siteName || correction.employee.siteName,
-          employeeConfirmedAt: null,
-          changedBy: correction.reviewedBy,
-          changeReason: `Approved correction: ${correction.reason}`,
-          ...(resetHours ? { otHours: 0 } : {}),
+      let attendanceChange: Record<string, unknown> | undefined;
+      if (correction.status === 'Approved') {
+        const old = await Attendance.findOne({ employee: correction.employee._id, date: correction.date })
+          .session(dbSession)
+          .lean() as any;
+        const resetHours = ['Absent', 'Leave', 'Weekly Off', 'Holiday'].includes(correction.requestedStatus);
+        attendanceChange = {
+          status: { from: old?.status || 'Not Marked', to: correction.requestedStatus },
+          otHours: { from: Number(old?.otHours) || 0, to: resetHours ? 0 : Number(old?.otHours) || 0 },
+        };
+        await Attendance.findOneAndUpdate(
+          { employee: correction.employee._id, date: correction.date },
+          {
+            $set: {
+              status: correction.requestedStatus,
+              companyId: correction.companyId || assignmentForDate(correction.employee, correction.date)?.companyId,
+              siteName: assignmentForDate(correction.employee, correction.date)?.siteName || correction.employee.siteName,
+              employeeConfirmedAt: null,
+              changedBy: correction.reviewedBy,
+              changeReason: `Approved correction: ${correction.reason}`,
+              ...(resetHours ? { otHours: 0 } : {}),
+            },
+            $setOnInsert: { employee: correction.employee._id, date: correction.date },
+            ...(old ? { $push: { history: {
+              status: old.status,
+              workplaceHours: old.workplaceHours,
+              otHours: old.otHours,
+              changedBy: old.changedBy,
+              changedAt: old.updatedAt,
+              reason: 'Correction request approval',
+            } } } : {}),
+          },
+          { upsert: true, session: dbSession },
+        );
+      }
+
+      await AuditLog.create([{
+        actor: session.user.email || session.user.id,
+        action: `attendance-correction.${parsed.data.decision.toLowerCase()}`,
+        entity: 'CorrectionRequest',
+        entityId: String(correction._id),
+        companyId: correction.companyId || correction.employee.companyId,
+        changes: {
+          employeeName: correction.employee.name,
+          employeeId: correction.employee.employeeId,
+          date: correction.date,
+          request: { from: correction.currentStatus, to: correction.requestedStatus },
+          decision: parsed.data.decision,
+          ...(attendanceChange ? { attendance: attendanceChange } : {}),
+          ...(parsed.data.reviewNote ? { reviewNote: parsed.data.reviewNote } : {}),
         },
-        $setOnInsert: { employee: correction.employee._id, date: correction.date },
-        ...(old ? { $push: { history: {
-          status: old.status,
-          workplaceHours: old.workplaceHours,
-          otHours: old.otHours,
-          changedBy: old.changedBy,
-          changedAt: old.updatedAt,
-          reason: 'Correction request approval',
-        } } } : {}),
-      },
-      { upsert: true },
-    );
+      }], { session: dbSession });
+      reviewed = true;
+    });
+  } finally {
+    await dbSession.endSession();
   }
-
-  await AuditLog.create({
-    actor: session.user.email || session.user.id,
-    action: `attendance-correction.${parsed.data.decision.toLowerCase()}`,
-    entity: 'CorrectionRequest',
-    entityId: String(correction._id),
-    companyId: correction.companyId || correction.employee.companyId,
-    changes: {
-      employeeName: correction.employee.name,
-      employeeId: correction.employee.employeeId,
-      date: correction.date,
-      request: { from: correction.currentStatus, to: correction.requestedStatus },
-      decision: parsed.data.decision,
-      ...(attendanceChange ? { attendance: attendanceChange } : {}),
-      ...(parsed.data.reviewNote ? { reviewNote: parsed.data.reviewNote } : {}),
-    },
-  });
+  if (!reviewed) return NextResponse.json({ error: 'Pending request not found' }, { status: 404 });
   invalidateReportCache();
   return NextResponse.json({ reviewed: true });
 }

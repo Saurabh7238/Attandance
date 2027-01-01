@@ -9,13 +9,14 @@ import { siteBelongsToCompany } from '@/lib/sites';
 import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 import { getAttendanceStatusCode } from '@/lib/attendance-status';
 import { assignmentForDate, assignmentOverlaps, attendanceBelongsToCompany, employeeAssignments } from '@/lib/employee-assignments';
+import { isValidMonth } from '@/lib/month-validation';
 
 export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const url = new URL(req.url);
   const month = url.searchParams.get('month');
-  if (!month || !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
+  if (!isValidMonth(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
   const [year, selectedMonth] = month.split('-').map(Number);
   const start = new Date(Date.UTC(year, selectedMonth - 1, 1));
   const end = new Date(Date.UTC(year, selectedMonth, 1));

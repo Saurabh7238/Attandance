@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { connectDB } from '@/lib/db';
@@ -22,27 +23,37 @@ export async function POST(req: Request) {
   if (date > utcDay(new Date())) return NextResponse.json({ error: 'You cannot confirm attendance for a future date' }, { status: 400 });
   const nextDate = new Date(date);
   nextDate.setUTCDate(nextDate.getUTCDate() + 1);
-  const attendance = await Attendance.findOne({
-    employee: employee._id,
-    date: { $gte: date, $lt: nextDate },
-  });
-  if (!attendance || attendance.status === 'Not Marked') {
-    return NextResponse.json({ error: 'There is no saved attendance to confirm for this date' }, { status: 404 });
+  const dbSession = await mongoose.startSession();
+  let outcome: { error: string } | { alreadyConfirmed: true } | { confirmedAt: Date };
+  try {
+    outcome = await dbSession.withTransaction(async () => {
+      const attendance = await Attendance.findOne({
+        employee: employee._id,
+        date: { $gte: date, $lt: nextDate },
+      }).session(dbSession);
+      if (!attendance || attendance.status === 'Not Marked') {
+        return { error: 'There is no saved attendance to confirm for this date' };
+      }
+      if (attendance.employeeConfirmedAt) return { alreadyConfirmed: true as const };
+
+      const companyId = attendance.companyId || assignmentForDate(employee, date)?.companyId || employee.companyId;
+      attendance.employeeConfirmedAt = new Date();
+      await attendance.save({ session: dbSession });
+      await AuditLog.create([{
+        actor: employee.employeeId,
+        action: 'attendance.employee-confirm',
+        entity: 'Attendance',
+        entityId: String(attendance._id),
+        companyId,
+        changes: { date, status: attendance.status },
+      }], { session: dbSession });
+      return { confirmedAt: attendance.employeeConfirmedAt };
+    });
+  } finally {
+    await dbSession.endSession();
   }
-  const companyId = attendance.companyId || assignmentForDate(employee, date)?.companyId || employee.companyId;
-  if (attendance.employeeConfirmedAt) {
-    return NextResponse.json({ confirmed: true, alreadyConfirmed: true });
-  }
-  attendance.employeeConfirmedAt = new Date();
-  await attendance.save();
-  await AuditLog.create({
-    actor: employee.employeeId,
-    action: 'attendance.employee-confirm',
-    entity: 'Attendance',
-    entityId: String(attendance._id),
-    companyId,
-    changes: { date, status: attendance.status },
-  });
+  if ('error' in outcome) return NextResponse.json({ error: outcome.error }, { status: 404 });
+  if ('alreadyConfirmed' in outcome) return NextResponse.json({ confirmed: true, alreadyConfirmed: true });
   invalidateReportCache();
-  return NextResponse.json({ confirmed: true, confirmedAt: attendance.employeeConfirmedAt });
+  return NextResponse.json({ confirmed: true, confirmedAt: outcome.confirmedAt });
 }

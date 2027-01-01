@@ -6,6 +6,7 @@ import { selectedCompanyId } from '@/lib/companies';
 import { companySites } from '@/lib/sites';
 import { buildMonthlyReportTrend } from '@/lib/report-trends';
 import { assignmentForDate, assignmentOverlaps, attendanceBelongsToCompany, payrollBelongsToCompany, transactionBelongsToCompany } from '@/lib/employee-assignments';
+import { isValidMonth } from '@/lib/month-validation';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -14,10 +15,7 @@ export async function GET(req: Request) {
   const search = new URL(req.url).searchParams;
   const dateValue = search.get('date');
   const trendMonth = search.get('trendMonth');
-  if (trendMonth && (
-    !/^\d{4}-\d{2}$/.test(trendMonth)
-    || new Date(`${trendMonth}-01T00:00:00.000Z`).toISOString().slice(0, 7) !== trendMonth
-  )) {
+  if (trendMonth && !isValidMonth(trendMonth)) {
     return NextResponse.json({ error: 'trendMonth must be YYYY-MM' }, { status: 400 });
   }
   let selectedDate: Date;

@@ -8,6 +8,7 @@ import { siteBelongsToCompany } from '@/lib/sites';
 import { getMonthlyPayrollRegister } from '@/lib/payroll-register';
 import { getAttendanceStatusCode } from '@/lib/attendance-status';
 import { payrollReportTotals } from '@/lib/payroll-report-totals';
+import { isValidMonth } from '@/lib/month-validation';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
   const month = search.get('month');
   const siteName = search.get('siteName');
   const preview = search.get('preview') === '1';
-  if (!month || !/^\d{4}-\d{2}$/.test(month)) {
+  if (!isValidMonth(month)) {
     return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
   }
 

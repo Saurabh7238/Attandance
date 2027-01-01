@@ -15,6 +15,7 @@ import { buildAttendanceCalendar } from '@/lib/attendance-calendar';
 import { attendanceStatusCode } from '@/lib/attendance-status';
 import { assignmentOverlaps, assignmentForDate, attendanceBelongsToCompany, employeeAssignments, transactionBelongsToCompany } from '@/lib/employee-assignments';
 import { payrollReportTotals } from '@/lib/payroll-report-totals';
+import { isValidMonth } from '@/lib/month-validation';
 
 const payrollStatusCode = attendanceStatusCode;
 
@@ -154,7 +155,7 @@ export async function GET(req: Request) {
   const slip = kind === 'payroll' && url.searchParams.get('slip') === '1';
   const requestedEmployeeId = url.searchParams.get('employeeId');
   const requestedCompanyId = url.searchParams.get('companyId');
-  if (!month || !/^[0-9]{4}-[0-9]{2}$/.test(month) || !['attendance', 'payroll'].includes(kind)) {
+  if (!isValidMonth(month) || !['attendance', 'payroll'].includes(kind)) {
     return NextResponse.json({ error: 'Valid month and report kind required' }, { status: 400 });
   }
   if (kind === 'payroll' && session.user.role !== 'admin' && !(session.user.role === 'employee' && slip)) {

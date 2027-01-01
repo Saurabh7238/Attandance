@@ -11,6 +11,7 @@ import { invalidateReportCache } from '@/lib/report-cache';
 import { TEMPORARY_EMPLOYEE_PASSWORD } from '@/lib/employee-credentials';
 import { capitalizeWords } from '@/lib/text-format';
 import { assignmentOverlaps, employeeAssignments } from '@/lib/employee-assignments';
+import { isValidMonth } from '@/lib/month-validation';
 
 const form = z.object({ name: z.string().trim().min(1).max(120), mobile: z.string().trim().min(7).max(20), email: z.string().email().optional().or(z.literal('')), designation: z.string().max(80).optional(), companyId: z.string().refine(isCompanyId, 'Choose a company'), siteName: z.string().trim().min(1).max(100), joiningDate: z.coerce.date(), dailySalaryPaise: z.number().int().nonnegative() });
 export async function GET(req:Request) {
@@ -22,11 +23,11 @@ export async function GET(req:Request) {
   const companyId = selectedCompanyId(req);
   const siteName = search.get('siteName');
   const month = search.get('month');
-  if (month && !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
-  const rangeStart = month && /^\d{4}-\d{2}$/.test(month)
+  if (month && !isValidMonth(month)) return NextResponse.json({ error: 'month must be YYYY-MM' }, { status: 400 });
+  const rangeStart = month && isValidMonth(month)
     ? new Date(`${month}-01T00:00:00.000Z`)
     : new Date();
-  const rangeEnd = month && /^\d{4}-\d{2}$/.test(month)
+  const rangeEnd = month && isValidMonth(month)
     ? new Date(Date.UTC(rangeStart.getUTCFullYear(), rangeStart.getUTCMonth() + 1, 1))
     : new Date(rangeStart.getTime() + 24 * 60 * 60 * 1000);
   if (search.get('options') === '1') {
