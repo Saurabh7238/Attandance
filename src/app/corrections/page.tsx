@@ -28,6 +28,14 @@ export default function Corrections() {
   const [loading, setLoading] = useState(false);
   const [profileWindowOpen, setProfileWindowOpen] = useState(true);
   const [windowBusy, setWindowBusy] = useState(false);
+  const [selectedYear, selectedMonth] = month.split('-');
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: Math.max(0, currentYear - 2025) }, (_, index) => String(currentYear - index));
+  const months = [
+    ['01', 'January'], ['02', 'February'], ['03', 'March'], ['04', 'April'],
+    ['05', 'May'], ['06', 'June'], ['07', 'July'], ['08', 'August'],
+    ['09', 'September'], ['10', 'October'], ['11', 'November'], ['12', 'December'],
+  ];
 
   async function load() {
     setLoading(true);
@@ -156,7 +164,14 @@ export default function Corrections() {
       </section>
       <div className="toolbar">
         <label className="metric-label">Month
-          <input className="input" type="month" value={month} onChange={event => { setMonth(event.target.value); setSelectedDate(''); }} />
+          <select className="input" value={selectedMonth} onChange={event => { setMonth(`${selectedYear}-${event.target.value}`); setSelectedDate(''); }}>
+            {months.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+        <label className="metric-label">Year
+          <select className="input" value={selectedYear} onChange={event => { setMonth(`${event.target.value}-${selectedMonth}`); setSelectedDate(''); }}>
+            {years.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
         </label>
         <label className="metric-label">Site
           <select className="input" value={siteName} onChange={event => { setSiteName(event.target.value); setSelectedDate(''); }}>
