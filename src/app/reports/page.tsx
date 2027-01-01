@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { PageNavigation } from '../page-navigation';
 import { ReportsCharts } from '../dashboard/charts';
 import { notify } from '@/lib/toast';
+import { MonthYearSelector } from '../month-year-selector';
 
 type TrendRow = {
   month: string;
@@ -23,14 +24,6 @@ export default function Reports() {
   const [loadingTrend, setLoadingTrend] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
   const employee = employeeId ? `&employeeId=${encodeURIComponent(employeeId)}` : '';
-  const [selectedYear, selectedMonth] = month.split('-');
-  const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: Math.max(0, currentYear - 2025) }, (_, index) => String(currentYear - index));
-  const months = [
-    ['01', 'January'], ['02', 'February'], ['03', 'March'], ['04', 'April'],
-    ['05', 'May'], ['06', 'June'], ['07', 'July'], ['08', 'August'],
-    ['09', 'September'], ['10', 'October'], ['11', 'November'], ['12', 'December'],
-  ];
 
   useEffect(() => {
     fetch('/api/sites')
@@ -105,16 +98,7 @@ export default function Reports() {
       <h1 className="title" style={{ margin: '14px 0 5px' }}>Reports and exports</h1>
       <p className="eyebrow">Review attendance, overtime, and payroll trends, or download reports.</p>
       <div className="toolbar">
-        <label className="metric-label">Month
-          <select className="input" value={selectedMonth} onChange={event => setMonth(`${selectedYear}-${event.target.value}`)}>
-            {months.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-        </label>
-        <label className="metric-label">Year
-          <select className="input" value={selectedYear} onChange={event => setMonth(`${event.target.value}-${selectedMonth}`)}>
-            {years.map(year => <option key={year} value={year}>{year}</option>)}
-          </select>
-        </label>
+        <MonthYearSelector value={month} onChange={setMonth} />
         <input className="input" placeholder="Employee ID (optional)" value={employeeId} onChange={event => setEmployeeId(event.target.value)} />
         <label className="metric-label">Site
           <select className="input" value={siteName} onChange={event => setSiteName(event.target.value)}>
