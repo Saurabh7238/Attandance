@@ -23,6 +23,14 @@ export default function Reports() {
   const [loadingTrend, setLoadingTrend] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
   const employee = employeeId ? `&employeeId=${encodeURIComponent(employeeId)}` : '';
+  const [selectedYear, selectedMonth] = month.split('-');
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: Math.max(0, currentYear - 2025) }, (_, index) => String(currentYear - index));
+  const months = [
+    ['01', 'January'], ['02', 'February'], ['03', 'March'], ['04', 'April'],
+    ['05', 'May'], ['06', 'June'], ['07', 'July'], ['08', 'August'],
+    ['09', 'September'], ['10', 'October'], ['11', 'November'], ['12', 'December'],
+  ];
 
   useEffect(() => {
     fetch('/api/sites')
@@ -98,7 +106,14 @@ export default function Reports() {
       <p className="eyebrow">Review attendance, overtime, and payroll trends, or download reports.</p>
       <div className="toolbar">
         <label className="metric-label">Month
-          <input className="input" type="month" value={month} onChange={event => setMonth(event.target.value)} />
+          <select className="input" value={selectedMonth} onChange={event => setMonth(`${selectedYear}-${event.target.value}`)}>
+            {months.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+        <label className="metric-label">Year
+          <select className="input" value={selectedYear} onChange={event => setMonth(`${event.target.value}-${selectedMonth}`)}>
+            {years.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
         </label>
         <input className="input" placeholder="Employee ID (optional)" value={employeeId} onChange={event => setEmployeeId(event.target.value)} />
         <label className="metric-label">Site
